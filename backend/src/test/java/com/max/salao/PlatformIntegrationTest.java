@@ -327,6 +327,17 @@ class PlatformIntegrationTest {
         assertThat(after).allSatisfy(u -> assertThat(u.get("lastSeenAt").isNull()).isFalse());
     }
 
+    @Test
+    void platformListsNewestSalonsFirst() throws Exception {
+        String admin = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+        Salon older = register();
+        Salon newer = register();
+
+        JsonNode listed = call(admin, get("/api/platform/salons"), null, status().isOk());
+        assertThat(listed.get(0).get("id").asLong()).isEqualTo(newer.id);
+        assertThat(listed.get(1).get("id").asLong()).isEqualTo(older.id);
+    }
+
     // ---------------- releases ----------------
 
     @Test

@@ -39,6 +39,6 @@ public interface SalonRepository extends JpaRepository<Salon, Long> {
             SELECT s FROM Salon s
             WHERE :term = '' OR LOWER(s.name) LIKE LOWER(CONCAT('%', :term, '%'))
                OR LOWER(s.slug) LIKE LOWER(CONCAT('%', :term, '%'))
-            ORDER BY s.name""")
+            ORDER BY s.createdAt DESC NULLS LAST, s.id DESC""")
     List<Salon> searchAll(@Param("term") String term, Limit limit);
 }

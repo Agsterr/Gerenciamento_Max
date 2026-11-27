@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, PageHeader, PasswordField, Select } from "@/components/ui";
-import { api, appDownloadUrl } from "@/lib/api";
+import { api, appDownloadUrl, credStore } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatCents, formatDate, formatDateTime, formatLastSeen, isoDate } from "@/lib/format";
+import { addDays, formatCents, formatDate, formatDateTime, formatLastSeen, isoDate } from "@/lib/format";
 import type { AppRelease, MobileApp, PlatformRepresentative, PlatformSalon, PlatformUser, TrialTerms, User } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -85,6 +85,7 @@ function PlatformLogin({ loggedAsSalon }: { loggedAsSalon: boolean }) {
         return;
       }
       signIn(res.token, res.user);
+      if (form.get("keep")) credStore.set(String(form.get("email")), String(form.get("password")));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -107,6 +108,13 @@ function PlatformLogin({ loggedAsSalon }: { loggedAsSalon: boolean }) {
         <form onSubmit={onSubmit} className="space-y-3">
           <Field label="E-mail" name="email" type="email" required autoComplete="username" />
           <PasswordField label="Senha" name="password" required autoComplete="current-password" />
+          <label className="flex items-start gap-2 text-sm text-zinc-700">
+            <input type="checkbox" name="keep" className="mt-0.5 h-4 w-4 accent-brand-rose" />
+            <span>
+              Manter conectado
+              <span className="block text-xs text-zinc-500">Salva seu acesso neste aparelho. Use só em aparelho seu.</span>
+            </span>
+          </label>
           <ErrorMessage message={error} />
           <Button className="w-full" disabled={busy}>
             {busy ? "Entrando..." : "Entrar"}
@@ -121,7 +129,22 @@ function PlatformLogin({ loggedAsSalon }: { loggedAsSalon: boolean }) {
 
 type BlockTarget = { kind: "salon" | "user"; id: number; name: string };
 
+const PAGE_SIZE = 15;
+const NEW_DAYS = 7;
+
+type SalonFilter = "all" | "new" | "trial" | "paid" | "expired";
+
+const SALON_FILTERS: { id: SalonFilter; label: string; match: (s: PlatformSalon, newSince: string) => boolean }[] = [
+  { id: "all", label: "Todos", match: () => true },
+  { id: "new", label: `Novos (${NEW_DAYS} dias)`, match: (s, newSince) => !!s.createdAt && s.createdAt.slice(0, 10) >= newSince },
+  { id: "trial", label: "Em teste", match: (s) => s.planStatus === "TRIAL" },
+  { id: "paid", label: "Assinantes", match: (s) => s.planStatus === "ACTIVE" },
+  { id: "expired", label: "Vencidos", match: (s) => s.planStatus !== "TRIAL" && s.planStatus !== "ACTIVE" },
+];
+
 function SalonsTab() {
+  const [filter, setFilter] = useState<SalonFilter>("all");
+  const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const { data: salons, error, loading, reload } = useApi<PlatformSalon[]>(
@@ -144,6 +167,13 @@ function SalonsTab() {
     }
   }
 
+  const newSince = addDays(isoDate(), -NEW_DAYS);
+  const current = SALON_FILTERS.find((f) => f.id === filter)!;
+  const filtered = salons?.filter((s) => current.match(s, newSince)) ?? [];
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const shownPage = Math.min(page, pages);
+  const visible = filtered.slice((shownPage - 1) * PAGE_SIZE, shownPage * PAGE_SIZE);
+
   return (
     <>
       <PageHeader title="Salões">
@@ -151,6 +181,7 @@ function SalonsTab() {
           onSubmit={(e) => {
             e.preventDefault();
             setSearch(query.trim());
+            setPage(1);
           }}
           className="flex gap-2"
         >
@@ -165,9 +196,29 @@ function SalonsTab() {
       </PageHeader>
       <ErrorMessage message={error ?? actionError} />
       {loading && !salons && <p className="text-zinc-500">Carregando...</p>}
-      {salons && salons.length === 0 && <Empty>Nenhum salão encontrado.</Empty>}
+      {salons && (
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar salões">
+          {SALON_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => {
+                setFilter(f.id);
+                setPage(1);
+              }}
+              className={`rounded-full border px-3 py-1.5 text-sm font-bold ${
+                filter === f.id ? "border-transparent bg-brand text-white shadow-glow" : "border-[#F1E3EB] bg-white text-brand-muted"
+              }`}
+            >
+              {f.label} <span className="opacity-70">{salons.filter((s) => f.match(s, newSince)).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {salons && filtered.length === 0 && <Empty>Nenhum salão encontrado.</Empty>}
       <div className="space-y-3">
-        {salons?.map((s) => (
+        {visible.map((s) => (
           <Card key={s.id}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -221,6 +272,19 @@ function SalonsTab() {
           </Card>
         ))}
       </div>
+      {pages > 1 && (
+        <nav className="mt-4 flex items-center justify-center gap-3 text-sm" aria-label="Páginas">
+          <Button variant="secondary" size="sm" disabled={shownPage === 1} onClick={() => setPage(shownPage - 1)}>
+            Anterior
+          </Button>
+          <span className="text-zinc-600">
+            Página {shownPage} de {pages}
+          </span>
+          <Button variant="secondary" size="sm" disabled={shownPage === pages} onClick={() => setPage(shownPage + 1)}>
+            Próxima
+          </Button>
+        </nav>
+      )}
       <PlanModal
         salon={planFor}
         onClose={() => setPlanFor(null)}

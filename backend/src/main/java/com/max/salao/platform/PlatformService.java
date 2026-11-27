@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PlatformService {
 
-    private static final int MAX_SALONS = 200;
+    private static final int MAX_SALONS = 2000;
 
     private final SalonRepository salons;
     private final AppUserRepository users;
