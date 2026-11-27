@@ -34,7 +34,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, AccountStatusService statuses, ObjectMapper json)
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AccountStatusService statuses, LastSeenService lastSeen,
+                                            ObjectMapper json)
             throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
@@ -58,7 +59,7 @@ public class SecurityConfig {
                         // Demais rotas são do salão: o admin da plataforma não tem tenant
                         .anyRequest().hasAnyRole("OWNER", "STAFF"))
                 .oauth2ResourceServer(o -> o.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
-                .addFilterAfter(new AccountStatusFilter(statuses, json), BearerTokenAuthenticationFilter.class)
+                .addFilterAfter(new AccountStatusFilter(statuses, lastSeen, json), BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(new TenantFilter(), AccountStatusFilter.class)
                 .build();
     }

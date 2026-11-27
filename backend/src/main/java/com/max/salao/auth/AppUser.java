@@ -52,4 +52,8 @@ public class AppUser {
     private boolean blocked;
     private String blockedReason;
     private LocalDateTime blockedAt;
+
+    /** Último uso do painel ou do app; quem grava é o LastSeenService. */
+    @Column(insertable = false, updatable = false)
+    private LocalDateTime lastSeenAt;
 }

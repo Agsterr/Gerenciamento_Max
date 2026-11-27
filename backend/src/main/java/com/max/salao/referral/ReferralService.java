@@ -60,7 +60,8 @@ public class ReferralService {
     }
 
     public record RepresentativeSummary(Long id, Long userId, String name, String email, String code, String pixKey,
-                                        boolean blocked, long salons, long payingSalons, Totals totals) {
+                                        boolean blocked, long salons, long payingSalons, Totals totals,
+                                        LocalDateTime lastSeenAt) {
     }
 
     private final JdbcTemplate jdbc;
@@ -298,14 +299,15 @@ public class ReferralService {
     @Transactional(readOnly = true)
     public List<RepresentativeSummary> listForAdmin() {
         return jdbc.query("""
-                SELECT r.id, r.user_id, u.name, u.email, r.code, r.pix_key, u.blocked
+                SELECT r.id, r.user_id, u.name, u.email, r.code, r.pix_key, u.blocked, u.last_seen_at
                 FROM representative r JOIN app_user u ON u.id = r.user_id ORDER BY u.name""", (rs, i) -> {
             Long repId = rs.getLong(1);
             long salonCount = jdbc.queryForObject("SELECT count(*) FROM salon WHERE referrer_id = ?", Long.class, repId);
             long paying = salons.findByReferrerIdOrderByCreatedAtDesc(repId).stream()
                     .filter(s -> plans.status(s) == PlanStatus.ACTIVE && s.getPlan() == com.max.salao.plan.Plan.PAID).count();
             return new RepresentativeSummary(repId, rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5),
-                    rs.getString(6), rs.getBoolean(7), salonCount, paying, totals(repId));
+                    rs.getString(6), rs.getBoolean(7), salonCount, paying, totals(repId),
+                    rs.getTimestamp(8) == null ? null : rs.getTimestamp(8).toLocalDateTime());
         });
     }
 

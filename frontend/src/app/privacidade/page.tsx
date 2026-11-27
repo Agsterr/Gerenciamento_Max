@@ -27,7 +27,8 @@ export default function PrivacyPage() {
           salão ou para todos.
         </li>
         <li>
-          <strong>Usuários do salão:</strong> nome, e-mail e senha (armazenada apenas como hash criptográfico).
+          <strong>Usuários do salão e representantes:</strong> nome, e-mail, senha (armazenada apenas como hash
+          criptográfico) e a data e a hora do último uso do site ou do app.
         </li>
         <li>
           <strong>Dados do negócio:</strong> serviços, preços, profissionais, produtos, estoque e despesas cadastrados

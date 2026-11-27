@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, PageHeader, PasswordField, Select } from "@/components/ui";
 import { api, appDownloadUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatCents, formatDate, formatDateTime, isoDate } from "@/lib/format";
+import { formatCents, formatDate, formatDateTime, formatLastSeen, isoDate } from "@/lib/format";
 import type { AppRelease, MobileApp, PlatformRepresentative, PlatformSalon, PlatformUser, TrialTerms, User } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -184,6 +184,7 @@ function SalonsTab() {
                   {s.createdAt && ` · desde ${formatDate(s.createdAt)}`}
                   {s.phone && ` · ${s.phone}`}
                 </p>
+                <LastSeen at={s.lastSeenAt} />
                 {s.blocked && (
                   <p className="mt-1 text-sm text-brand-rose">
                     Motivo: {s.blockedReason}
@@ -262,6 +263,7 @@ function SalonUsers({
               <span className="font-semibold">{u.name}</span> <span className="text-zinc-400">{u.email}</span>{" "}
               <span className="text-zinc-500">· {u.role === "OWNER" ? "Dono" : "Funcionário"}</span>
               {!u.active && <span className="text-zinc-400"> · inativo</span>}
+              <LastSeen at={u.lastSeenAt} />
               {u.blocked && <p className="text-brand-rose">Bloqueado: {u.blockedReason}</p>}
             </div>
             {u.blocked ? (
@@ -377,6 +379,7 @@ function RepresentativesTab() {
                     {r.email} · código <b>{r.code}</b>
                   </p>
                   <p className="text-sm text-zinc-600">Pix: {r.pixKey ?? "não informado"}</p>
+                  <LastSeen at={r.lastSeenAt} />
                   <p className="text-sm text-zinc-600">
                     {r.salons} salão(ões) indicado(s) · {r.payingSalons} pagando · {r.totals.paidMonths} mensalidade(s) contadas
                   </p>
@@ -540,6 +543,14 @@ function UploadCard({ onDone }: { onDone: () => void }) {
         </div>
       </form>
     </Card>
+  );
+}
+
+function LastSeen({ at }: { at: string | null }) {
+  return (
+    <p className="text-sm text-zinc-500">
+      Último acesso: <span className={at ? "font-semibold text-brand-ink" : ""}>{formatLastSeen(at)}</span>
+    </p>
   );
 }
 

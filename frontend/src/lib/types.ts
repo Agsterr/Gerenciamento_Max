@@ -32,6 +32,8 @@ export type PlatformSalon = {
   /** Vê a assinatura da loja mesmo com a chave geral desligada (testes). */
   billingPreview: boolean;
   viaPlay: boolean;
+  /** Último uso do painel ou do app por alguém do salão; nulo = sem registro. */
+  lastSeenAt: string | null;
 };
 
 export type PlatformUser = {
@@ -43,6 +45,7 @@ export type PlatformUser = {
   blocked: boolean;
   blockedReason: string | null;
   blockedAt: string | null;
+  lastSeenAt: string | null;
 };
 
 export type AppRelease = {
@@ -571,6 +574,7 @@ export type PlatformRepresentative = {
   salons: number;
   payingSalons: number;
   totals: RepTotals;
+  lastSeenAt: string | null;
 };
 
 /** Uma página do histórico de avisos (com filtros) e quantos ainda não foram vistos. */

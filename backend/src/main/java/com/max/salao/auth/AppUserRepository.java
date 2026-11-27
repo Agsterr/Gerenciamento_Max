@@ -16,7 +16,7 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     List<AppUser> findBySalonIdOrderByName(Long salonId);
 
-    /** Pares [salonId, quantidade de usuários]. */
-    @Query("SELECT u.salonId, COUNT(u) FROM AppUser u WHERE u.salonId IN :salonIds GROUP BY u.salonId")
-    List<Object[]> countBySalon(@Param("salonIds") Collection<Long> salonIds);
+    /** Trios [salonId, quantidade de usuários, último acesso de qualquer um deles (pode ser nulo)]. */
+    @Query("SELECT u.salonId, COUNT(u), MAX(u.lastSeenAt) FROM AppUser u WHERE u.salonId IN :salonIds GROUP BY u.salonId")
+    List<Object[]> statsBySalon(@Param("salonIds") Collection<Long> salonIds);
 }

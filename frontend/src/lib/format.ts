@@ -13,6 +13,14 @@ export const formatDate = (iso: string) => iso.slice(0, 10).split("-").reverse()
 
 export const formatDateTime = (iso: string) => `${formatDate(iso)} ${formatTime(iso)}`;
 
+/** Último acesso em texto curto: "hoje às 14:32", "ontem às 09:10" ou "03/11/2026 às 18:00". */
+export function formatLastSeen(iso: string | null) {
+  if (!iso) return "sem registro";
+  const day = iso.slice(0, 10);
+  const label = day === isoDate() ? "hoje" : day === addDays(isoDate(), -1) ? "ontem" : formatDate(iso);
+  return `${label} às ${formatTime(iso)}`;
+}
+
 /** Data local no formato ISO (yyyy-mm-dd), sem conversão para UTC. */
 export function isoDate(d = new Date()) {
   const pad = (n: number) => String(n).padStart(2, "0");

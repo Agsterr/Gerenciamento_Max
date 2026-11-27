@@ -46,10 +46,8 @@ public class PlatformService {
     @Transactional(readOnly = true)
     public List<SalonSummary> listSalons(String q) {
         List<Salon> found = salons.searchAll(q == null ? "" : q.trim(), Limit.of(MAX_SALONS));
-        Map<Long, Long> counts = found.isEmpty() ? Map.of()
-                : users.countBySalon(found.stream().map(Salon::getId).toList()).stream()
-                        .collect(Collectors.toMap(r -> (Long) r[0], r -> (Long) r[1]));
-        return found.stream().map(s -> toSummary(s, counts.getOrDefault(s.getId(), 0L))).toList();
+        Map<Long, UserStats> stats = found.isEmpty() ? Map.of() : stats(found.stream().map(Salon::getId).toList());
+        return found.stream().map(s -> toSummary(s, stats.getOrDefault(s.getId(), UserStats.NONE))).toList();
     }
 
     @Transactional
@@ -59,7 +57,7 @@ public class PlatformService {
         salon.setBlockedReason(reason.trim());
         salon.setBlockedAt(LocalDateTime.now(clock));
         statuses.evictAll();
-        return toSummary(salon, users.findBySalonIdOrderByName(id).size());
+        return toSummary(salon);
     }
 
     @Transactional
@@ -69,7 +67,7 @@ public class PlatformService {
         salon.setBlockedReason(null);
         salon.setBlockedAt(null);
         statuses.evictAll();
-        return toSummary(salon, users.findBySalonIdOrderByName(id).size());
+        return toSummary(salon);
     }
 
     @Transactional(readOnly = true)
@@ -110,11 +108,24 @@ public class PlatformService {
         return user;
     }
 
-    private SalonSummary toSummary(Salon s, long userCount) {
+    private record UserStats(long count, LocalDateTime lastSeenAt) {
+        static final UserStats NONE = new UserStats(0, null);
+    }
+
+    private Map<Long, UserStats> stats(List<Long> salonIds) {
+        return users.statsBySalon(salonIds).stream().collect(Collectors.toMap(r -> (Long) r[0],
+                r -> new UserStats((Long) r[1], (LocalDateTime) r[2])));
+    }
+
+    private SalonSummary toSummary(Salon salon) {
+        return toSummary(salon, stats(List.of(salon.getId())).getOrDefault(salon.getId(), UserStats.NONE));
+    }
+
+    private SalonSummary toSummary(Salon s, UserStats stats) {
         return new SalonSummary(s.getId(), s.getName(), s.getSlug(), s.getPhone(), s.getAddress(), s.getCreatedAt(),
-                userCount, s.isBlocked(), s.getBlockedReason(), s.getBlockedAt(),
+                stats.count(), s.isBlocked(), s.getBlockedReason(), s.getBlockedAt(),
                 s.getPlan(), plans.status(s), s.getTrialEndsAt(), s.getPaidUntil(), s.isBillingPreview(),
-                s.getPlayPurchaseToken() != null);
+                s.getPlayPurchaseToken() != null, stats.lastSeenAt());
     }
 
     /** Ativa o plano pago (com ou sem vencimento) ou volta/estende o teste grátis. */
@@ -134,11 +145,11 @@ public class PlatformService {
             salon.setTrialEndsAt(req.trialEndsAt());
             salon.setPaidUntil(null);
         }
-        return toSummary(salon, users.findBySalonIdOrderByName(id).size());
+        return toSummary(salon);
     }
 
     private static PlatformUser toUser(AppUser u) {
         return new PlatformUser(u.getId(), u.getName(), u.getEmail(), u.getRole(), u.isActive(), u.isBlocked(),
-                u.getBlockedReason(), u.getBlockedAt());
+                u.getBlockedReason(), u.getBlockedAt(), u.getLastSeenAt());
     }
 }

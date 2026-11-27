@@ -33,7 +33,9 @@ public final class PlatformDtos {
             LocalDateTime trialEndsAt,
             LocalDate paidUntil,
             boolean billingPreview,
-            boolean viaPlay) {
+            boolean viaPlay,
+            /* último uso por qualquer usuário do salão; nulo = nenhum desde que passamos a registrar */
+            LocalDateTime lastSeenAt) {
     }
 
     /** PAID com {@code paidUntil} nulo = sem vencimento; TRIAL usa {@code trialEndsAt}. */
@@ -62,7 +64,8 @@ public final class PlatformDtos {
             boolean active,
             boolean blocked,
             String blockedReason,
-            LocalDateTime blockedAt) {
+            LocalDateTime blockedAt,
+            LocalDateTime lastSeenAt) {
     }
 
     public record BlockRequest(@NotBlank @Size(max = 300) String reason) {

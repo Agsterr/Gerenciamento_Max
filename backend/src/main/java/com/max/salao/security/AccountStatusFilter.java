@@ -23,9 +23,11 @@ class AccountStatusFilter extends OncePerRequestFilter {
 
     private final AccountStatusService statuses;
     private final ObjectMapper json;
+    private final LastSeenService lastSeen;
 
-    AccountStatusFilter(AccountStatusService statuses, ObjectMapper json) {
+    AccountStatusFilter(AccountStatusService statuses, LastSeenService lastSeen, ObjectMapper json) {
         this.statuses = statuses;
+        this.lastSeen = lastSeen;
         this.json = json;
     }
 
@@ -48,6 +50,7 @@ class AccountStatusFilter extends OncePerRequestFilter {
                 write(response, new AccountBlockedException(status.blockedReason()).toProblem());
                 return;
             }
+            lastSeen.touch(Long.valueOf(token.getToken().getSubject()));
         }
         chain.doFilter(request, response);
     }

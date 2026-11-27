@@ -302,6 +302,31 @@ class PlatformIntegrationTest {
                 status().isBadRequest());
     }
 
+    @Test
+    void platformShowsWhenEachUserLastUsedTheApp() throws Exception {
+        String admin = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+        Salon salon = register();
+        String staffEmail = "visto-" + UUID.randomUUID() + "@teste.com";
+        call(salon.token, post("/api/users"), Map.of("name", "Zélia", "email", staffEmail,
+                "password", "123456", "role", "STAFF"), status().isCreated());
+
+        JsonNode users = call(admin, get("/api/platform/salons/" + salon.id + "/users"), null, status().isOk());
+        for (JsonNode u : users) {
+            boolean owner = u.get("role").asText().equals("OWNER");
+            // o dono já usou o sistema (criou o funcionário); o funcionário ainda não entrou
+            assertThat(u.get("lastSeenAt").isNull()).isEqualTo(!owner);
+        }
+
+        JsonNode listed = call(admin, get("/api/platform/salons?q=" + salon.slug), null, status().isOk());
+        assertThat(listed.get(0).get("lastSeenAt").isNull()).isFalse();
+        assertThat(listed.get(0).get("userCount").asInt()).isEqualTo(2);
+
+        String staff = login(staffEmail, "123456");
+        call(staff, get("/api/customers"), null, status().isOk());
+        JsonNode after = call(admin, get("/api/platform/salons/" + salon.id + "/users"), null, status().isOk());
+        assertThat(after).allSatisfy(u -> assertThat(u.get("lastSeenAt").isNull()).isFalse());
+    }
+
     // ---------------- releases ----------------
 
     @Test
