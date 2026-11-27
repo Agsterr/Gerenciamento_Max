@@ -157,7 +157,7 @@ class Session extends ChangeNotifier {
         // sem rede: o servidor descarta o celular quando o Firebase recusar o aviso
       }
     }
-    await signOut();
+    await signOut(discardPending: true);
   }
 
   /// Guarda o código do celular no Firebase (para o app saber qual retirar ao sair).
@@ -165,8 +165,9 @@ class Session extends ChangeNotifier {
 
   Future<String?> get pushToken => _storage.read(key: _pushKey);
 
-  Future<void> signOut() async {
-    await api.cache?.clear(); // dados guardados deste usuário saem do celular
+  /// Sem [discardPending] (sessão vencida, bloqueio) as alterações ainda não enviadas ficam no celular.
+  Future<void> signOut({bool discardPending = false}) async {
+    await api.cache?.clear(keepOutbox: !discardPending); // dados guardados deste usuário saem do celular
     _token = null;
     _user = null;
     blockedReason = null;
@@ -191,7 +192,7 @@ class Session extends ChangeNotifier {
   /// Exclusão de conta (App Store 5.1.1(v) / Google Play). Retorna true se o salão foi apagado.
   Future<bool> deleteAccount(String password) async {
     final json = await api.post('/api/me/delete', {'password': password}) as Map<String, dynamic>;
-    await signOut();
+    await signOut(discardPending: true);
     return json['salonDeleted'] as bool;
   }
 }

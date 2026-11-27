@@ -6,6 +6,7 @@ import '../shop/purchases_screen.dart';
 import '../shop/shop_access.dart';
 import '../shop/shop_screen.dart';
 import '../widgets/booking_link_card.dart';
+import '../widgets/leave_warning.dart';
 import '../widgets/weekly_hours_editor.dart';
 import 'my_reminders_screen.dart';
 import 'portfolio_screen.dart';
@@ -79,6 +80,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+
+  Future<void> _logout() async {
+    if (await confirmLeaving(context, _session.api)) await _session.logout();
+  }
 
   Future<void> _deleteAccount() async {
     final password = TextEditingController();
@@ -283,7 +288,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tile(Icons.privacy_tip_outlined, 'Política de Privacidade', () => openUrl(AppConfig.privacyUrl)),
                   tile(Icons.description_outlined, 'Termos de Uso', () => openUrl(AppConfig.termsUrl)),
                   const AppVersionTile(app: 'gestao'),
-                  tile(Icons.logout_rounded, 'Sair', _session.logout),
+                  tile(Icons.logout_rounded, 'Sair', _logout),
                   tile(Icons.delete_forever_outlined, 'Excluir conta', _deleteAccount, color: Theme.of(context).colorScheme.error),
                 ]),
               ),

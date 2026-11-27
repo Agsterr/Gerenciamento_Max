@@ -183,7 +183,7 @@ class ApiClient {
         try {
           await _send(q.method, q.path, q.body);
         } on ApiException catch (e) {
-          if (e.status == 0) break; // ainda sem internet: tenta depois
+          if (e.status == 0 || e.status == 401) break; // sem internet ou sessão vencida: tenta depois
           failures.add(e.message); // o servidor recusou (ex.: horário já cancelado): não adianta repetir
         } catch (e) {
           failures.add('Não foi possível enviar uma alteração.'); // resposta estranha: não trava a fila

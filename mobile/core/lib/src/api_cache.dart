@@ -153,15 +153,23 @@ class ApiCache {
     } catch (_) {}
   }
 
-  /// Ao sair da conta: apaga o que estava guardado desse usuário.
-  Future<void> clear() async {
+  /// Ao sair da conta: apaga o que estava guardado desse usuário. [keepOutbox]: mantém as alterações ainda não
+  /// enviadas (sessão que caiu sozinha), para irem ao servidor quando a mesma pessoa entrar de novo.
+  Future<void> clear({bool keepOutbox = false}) async {
     final s = scope();
     if (s == null) return;
     _memory.removeWhere((k, _) => k.startsWith('$s|'));
-    _outbox.remove(s);
+    if (!keepOutbox) _outbox.remove(s);
     final dir = await _dir(s);
     try {
-      if (dir != null && dir.existsSync()) dir.deleteSync(recursive: true);
+      if (dir == null || !dir.existsSync()) return;
+      if (!keepOutbox) {
+        dir.deleteSync(recursive: true);
+        return;
+      }
+      for (final entry in dir.listSync()) {
+        if (!entry.path.endsWith('outbox.json')) entry.deleteSync(recursive: true);
+      }
     } catch (_) {}
   }
 }

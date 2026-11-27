@@ -73,6 +73,20 @@ void main() {
     expect(s.received.where((r) => r == 'GET /api/x'), hasLength(1));
   });
 
+  test('sessão que cai mantém a fila; sair de propósito apaga', () async {
+    final s = _Server();
+    final api = client(s);
+    await api.get('/api/x');
+    s.online = false;
+    await api.post('/api/appointments/1/confirm', null, true);
+    await api.cache!.clear(keepOutbox: true);
+    final reopened = client(s);
+    expect(await reopened.cache!.outbox(), hasLength(1));
+    expect(await reopened.cache!.read('/api/x'), isNull); // os dados guardados saíram
+    await reopened.cache!.clear();
+    expect(await client(s).cache!.outbox(), isEmpty);
+  });
+
   test('alteração sem internet vai para a fila e é enviada quando conectar; recusada vira aviso', () async {
     final s = _Server();
     final api = client(s);
