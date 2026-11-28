@@ -28,6 +28,12 @@ assinatura). Eventos tratados: `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED` (pago), 
 
 ## Ligar (uma vez)
 
+**Sem acesso ao servidor:** crie no GitHub (Settings → Secrets and variables → Actions) os secrets `ASAAS_API_KEY` e
+`ASAAS_WEBHOOK_TOKEN` e, para testar no sandbox, a variável `ASAAS_BASE_URL=https://api-sandbox.asaas.com/v3`. Depois
+rode o fluxo **Definir chaves do Asaas** (`.github/workflows/asaas-keys.yml`) na aba Actions: ele grava no `.env` e
+reinicia a API. Para passar para produção, troque o secret pela chave `$aact_prod_...`, apague a variável e rode de novo.
+Os passos abaixo continuam valendo para o webhook e o teste.
+
 1. **Sandbox (teste):** crie uma conta em https://sandbox.asaas.com, gere a chave de API (Integrações → Chaves de API,
    prefixo `$aact_hmlg_`) e, no `.env` do servidor, coloque `ASAAS_API_KEY`, um `ASAAS_WEBHOOK_TOKEN` inventado por você
    (32+ caracteres, sem espaços) e `ASAAS_BASE_URL=https://api-sandbox.asaas.com/v3`.
@@ -42,6 +48,9 @@ assinatura). Eventos tratados: `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED` (pago), 
    separado para esta URL, com um token só dele.
 
 Sem `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN`, o botão do site não aparece. A chave e o token ficam só no servidor.
+
+**Link para o salão assinar pelo site:** `https://salaomax.focodev.com.br/assinar` (entra e cai em Meu plano). Fica
+também no painel do representante, em Divulgar.
 
 ## Representantes
 

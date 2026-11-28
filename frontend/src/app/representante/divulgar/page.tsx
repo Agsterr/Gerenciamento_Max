@@ -18,6 +18,13 @@ export default function RepSharePage() {
   const play = playGestaoUrl(d.code);
   const materials = [
     {
+      key: "assinar",
+      title: "Assinar pelo site (mais barato)",
+      text: "Para o salão que já usa o app e quer pagar pelo site: Pix, boleto ou cartão, sem a taxa da loja. Ele entra com o e-mail e a senha e cai direto na assinatura.",
+      url: `${base}/assinar`,
+      msg: `Para assinar o Salão Max pelo site (Pix, boleto ou cartão, mais barato que pela loja), entre aqui com o seu e-mail e senha: ${base}/assinar`,
+    },
+    {
       key: "tutorial",
       title: "Tutorial do app",
       text: "Para o salão aprender a usar: criar a conta, cadastrar serviços, mandar o link para as clientes. Mande depois que ele se cadastrar.",
@@ -76,7 +83,7 @@ export default function RepSharePage() {
 
       <div>
         <h2 className="mb-3 mt-2 text-lg font-extrabold text-brand-ink">Outros materiais</h2>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2">
           {materials.map((m) => (
             <Card key={m.key}>
               <p className="font-extrabold text-brand-ink">{m.title}</p>

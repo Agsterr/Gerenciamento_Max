@@ -27,7 +27,18 @@ export default function LoginPage() {
       signIn(res.token, res.user);
       if (form.get("keep")) credStore.set(String(form.get("email")), String(form.get("password")));
       else credStore.clear();
-      router.push(res.user.role === "PLATFORM_ADMIN" ? "/plataforma" : res.user.role === "REPRESENTATIVE" ? "/representante" : "/painel");
+      // ?next=/painel/... (ex.: link /assinar): volta para onde a pessoa ia, só dentro do painel do salão
+      const next = new URLSearchParams(window.location.search).get("next");
+      const salonUser = res.user.role === "OWNER" || res.user.role === "STAFF";
+      router.push(
+        res.user.role === "PLATFORM_ADMIN"
+          ? "/plataforma"
+          : res.user.role === "REPRESENTATIVE"
+            ? "/representante"
+            : salonUser && next && /^\/painel(\/[a-z-]+)*$/.test(next)
+              ? next
+              : "/painel",
+      );
     } catch (err) {
       setError((err as Error).message);
     } finally {

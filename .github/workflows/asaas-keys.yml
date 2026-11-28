@@ -1,0 +1,89 @@
+name: Definir chaves do Asaas
+
+# Liga o pagamento pelo site (Pix, boleto e cartão) gravando no .env do servidor os secrets do repositório
+# ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN. Para testar sem dinheiro de verdade, crie a variável ASAAS_BASE_URL
+# com https://api-sandbox.asaas.com/v3 e use a chave da conta de testes (sandbox); sem a variável, é produção.
+# Os valores nunca aparecem no log. Disparo manual (aba Actions). Ver docs/PAGAMENTOS.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-salao-max
+  cancel-in-progress: false
+
+jobs:
+  asaas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+    steps:
+      - name: Conferir os secrets
+        env:
+          KEY: ${{ secrets.ASAAS_API_KEY }}
+          TOKEN: ${{ secrets.ASAAS_WEBHOOK_TOKEN }}
+          BASE: ${{ vars.ASAAS_BASE_URL || 'https://api.asaas.com/v3' }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$TOKEN" ]; then
+            echo "::error::Crie os secrets ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN (Settings > Secrets and variables > Actions > Secrets)."
+            exit 1
+          fi
+          if [ "${#TOKEN}" -lt 32 ]; then echo "::error::O ASAAS_WEBHOOK_TOKEN precisa ter pelo menos 32 caracteres."; exit 1; fi
+          case "$KEY$TOKEN" in *"'"*|*" "*) echo "::error::Não use aspas simples nem espaços na chave ou no token."; exit 1 ;; esac
+          case "$BASE" in
+            https://api-sandbox.asaas.com/v3) echo "Modo TESTE (sandbox): nenhuma cobrança é de verdade." ;;
+            https://api.asaas.com/v3) echo "Modo PRODUÇÃO: cobranças de verdade." ;;
+            *) echo "::error::ASAAS_BASE_URL deve ser https://api-sandbox.asaas.com/v3 ou https://api.asaas.com/v3."; exit 1 ;;
+          esac
+          case "$KEY" in
+            '$aact_hmlg_'*) [ "$BASE" = "https://api-sandbox.asaas.com/v3" ] || { echo "::error::Chave de testes (hmlg) com endereço de produção. Crie a variável ASAAS_BASE_URL=https://api-sandbox.asaas.com/v3."; exit 1; } ;;
+            '$aact_prod_'*) [ "$BASE" = "https://api.asaas.com/v3" ] || { echo "::error::Chave de produção com endereço de testes. Apague a variável ASAAS_BASE_URL."; exit 1; } ;;
+          esac
+
+      - name: Configurar SSH
+        env:
+          HETZNER_SSH_KEY: ${{ secrets.HETZNER_SSH_KEY }}
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$HETZNER_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$HETZNER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Gravar no servidor e reiniciar a API
+        env:
+          HOST: ${{ secrets.HETZNER_HOST }}
+          USER: ${{ secrets.HETZNER_USER || 'root' }}
+          KEY: ${{ secrets.ASAAS_API_KEY }}
+          TOKEN: ${{ secrets.ASAAS_WEBHOOK_TOKEN }}
+          BASE: ${{ vars.ASAAS_BASE_URL || 'https://api.asaas.com/v3' }}
+        run: |
+          # os valores vão pela entrada padrão, em base64: não passam pela linha de comando nem pelo log
+          printf '%s\n%s\n%s\n' "$(printf '%s' "$KEY" | base64 -w0)" "$(printf '%s' "$TOKEN" | base64 -w0)" "$(printf '%s' "$BASE" | base64 -w0)" | \
+            ssh -i ~/.ssh/id_deploy -o BatchMode=yes "${USER}@${HOST}" '
+              set -euo pipefail
+              read -r k64; read -r t64; read -r b64
+              key=$(printf "%s" "$k64" | base64 -d); token=$(printf "%s" "$t64" | base64 -d); base=$(printf "%s" "$b64" | base64 -d)
+              cd /opt/salao-max
+              touch .env
+              cp .env ".env.bak.$(date +%Y%m%d%H%M%S)"
+              grep -v -E "^ASAAS_(API_KEY|WEBHOOK_TOKEN|BASE_URL)=" .env > .env.new || true
+              printf "ASAAS_API_KEY='\''%s'\''\nASAAS_WEBHOOK_TOKEN='\''%s'\''\nASAAS_BASE_URL='\''%s'\''\n" "$key" "$token" "$base" >> .env.new
+              chmod --reference=.env .env.new 2>/dev/null || chmod 600 .env.new
+              mv .env.new .env
+              docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate api
+              echo "Chaves do Asaas gravadas; API reiniciando."'
+
+      - name: Esperar a API voltar
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS https://salaomax.focodev.com.br/actuator/health | grep -q UP; then
+              echo "API no ar. No Asaas, cadastre o webhook https://salaomax.focodev.com.br/api/asaas/webhook com o mesmo token."
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "::warning::A API não respondeu a tempo; confira em alguns minutos."
