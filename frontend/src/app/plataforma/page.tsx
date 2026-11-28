@@ -129,10 +129,25 @@ function PlatformLogin({ loggedAsSalon }: { loggedAsSalon: boolean }) {
 
 type BlockTarget = { kind: "salon" | "user"; id: number; name: string };
 
+/** Ações de controle total do administrador sobre salões, usuários e representantes. */
+type AdminAction =
+  | { kind: "editSalon"; salon: PlatformSalon }
+  | { kind: "deleteSalon"; salon: PlatformSalon }
+  | { kind: "editUser"; id: number; name: string; email: string }
+  | { kind: "password"; id: number; name: string; email: string }
+  | { kind: "deleteUser"; id: number; name: string; representative?: boolean };
+
 const PAGE_SIZE = 15;
 const NEW_DAYS = 7;
 
 type SalonFilter = "all" | "new" | "trial" | "paid" | "expired";
+type OriginFilter = "all" | "rep" | "direct";
+
+const ORIGIN_FILTERS: { id: OriginFilter; label: string; match: (s: PlatformSalon) => boolean }[] = [
+  { id: "all", label: "Todas as origens", match: () => true },
+  { id: "rep", label: "Por representante", match: (s) => s.referrerId != null },
+  { id: "direct", label: "Direto (sem representante)", match: (s) => s.referrerId == null },
+];
 
 const SALON_FILTERS: { id: SalonFilter; label: string; match: (s: PlatformSalon, newSince: string) => boolean }[] = [
   { id: "all", label: "Todos", match: () => true },
@@ -144,6 +159,8 @@ const SALON_FILTERS: { id: SalonFilter; label: string; match: (s: PlatformSalon,
 
 function SalonsTab() {
   const [filter, setFilter] = useState<SalonFilter>("all");
+  const [origin, setOrigin] = useState<OriginFilter>("all");
+  const [action, setAction] = useState<AdminAction | null>(null);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -169,7 +186,9 @@ function SalonsTab() {
 
   const newSince = addDays(isoDate(), -NEW_DAYS);
   const current = SALON_FILTERS.find((f) => f.id === filter)!;
-  const filtered = salons?.filter((s) => current.match(s, newSince)) ?? [];
+  const currentOrigin = ORIGIN_FILTERS.find((f) => f.id === origin)!;
+  const byOrigin = salons?.filter((s) => currentOrigin.match(s)) ?? [];
+  const filtered = byOrigin.filter((s) => current.match(s, newSince));
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const shownPage = Math.min(page, pages);
   const visible = filtered.slice((shownPage - 1) * PAGE_SIZE, shownPage * PAGE_SIZE);
@@ -197,6 +216,26 @@ function SalonsTab() {
       <ErrorMessage message={error ?? actionError} />
       {loading && !salons && <p className="text-zinc-500">Carregando...</p>}
       {salons && (
+        <div className="mb-2 flex flex-wrap gap-2" role="group" aria-label="Origem dos salões">
+          {ORIGIN_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={origin === f.id}
+              onClick={() => {
+                setOrigin(f.id);
+                setPage(1);
+              }}
+              className={`rounded-xl border px-3 py-1.5 text-sm font-bold ${
+                origin === f.id ? "border-brand-ink bg-brand-ink text-white" : "border-[#F1E3EB] bg-white text-brand-muted"
+              }`}
+            >
+              {f.label} <span className="opacity-70">{salons.filter(f.match).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {salons && (
         <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar salões">
           {SALON_FILTERS.map((f) => (
             <button
@@ -211,7 +250,7 @@ function SalonsTab() {
                 filter === f.id ? "border-transparent bg-brand text-white shadow-glow" : "border-[#F1E3EB] bg-white text-brand-muted"
               }`}
             >
-              {f.label} <span className="opacity-70">{salons.filter((s) => f.match(s, newSince)).length}</span>
+              {f.label} <span className="opacity-70">{byOrigin.filter((s) => f.match(s, newSince)).length}</span>
             </button>
           ))}
         </div>
@@ -235,6 +274,13 @@ function SalonsTab() {
                   {s.createdAt && ` · desde ${formatDate(s.createdAt)}`}
                   {s.phone && ` · ${s.phone}`}
                 </p>
+                <p className="text-sm">
+                  {s.referrerId != null ? (
+                    <span className="font-semibold text-violet-700">Indicado por {s.referrerName ?? "representante excluído"}</span>
+                  ) : (
+                    <span className="text-zinc-500">Direto, sem representante</span>
+                  )}
+                </p>
                 <LastSeen at={s.lastSeenAt} />
                 {s.blocked && (
                   <p className="mt-1 text-sm text-brand-rose">
@@ -246,6 +292,9 @@ function SalonsTab() {
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="sm" onClick={() => setPlanFor(s)}>
                   Plano
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "editSalon", salon: s })}>
+                  Editar
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setOpenSalon(openSalon === s.id ? null : s.id)}>
                   {openSalon === s.id ? "Ocultar usuários" : "Usuários"}
@@ -259,6 +308,9 @@ function SalonsTab() {
                     Bloquear
                   </Button>
                 )}
+                <Button variant="danger" size="sm" onClick={() => setAction({ kind: "deleteSalon", salon: s })}>
+                  Excluir
+                </Button>
               </div>
             </div>
             {openSalon === s.id && (
@@ -267,6 +319,7 @@ function SalonsTab() {
                 salonId={s.id}
                 onBlock={(u) => setTarget({ kind: "user", id: u.id, name: u.name })}
                 onUnblock={(u) => unblock("user", u.id)}
+                onAction={setAction}
               />
             )}
           </Card>
@@ -302,7 +355,141 @@ function SalonsTab() {
           setUsersVersion((v) => v + 1);
         }}
       />
+      <AdminActionModal
+        action={action}
+        onClose={() => setAction(null)}
+        onDone={() => {
+          setAction(null);
+          reload();
+          setUsersVersion((v) => v + 1);
+        }}
+      />
     </>
+  );
+}
+
+/** Editar, trocar a senha ou excluir (salão, usuário do salão ou representante). */
+function AdminActionModal({ action, onClose, onDone }: { action: AdminAction | null; onClose: () => void; onDone: () => void }) {
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+
+  useEffect(() => {
+    setError(undefined);
+    setConfirmText("");
+  }, [action]);
+
+  if (!action) return <Modal title="" open={false} onClose={onClose}>{null}</Modal>;
+
+  const title =
+    action.kind === "editSalon"
+      ? `Editar ${action.salon.name}`
+      : action.kind === "deleteSalon"
+        ? `Excluir ${action.salon.name}`
+        : action.kind === "editUser"
+          ? `Editar ${action.name}`
+          : action.kind === "password"
+            ? `Nova senha para ${action.name}`
+            : `Excluir ${action.name}`;
+
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await fn();
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const v = (k: string) => String(f.get(k) ?? "");
+    const a = action!;
+    if (a.kind === "editSalon") return run(() => api.put(`/api/platform/salons/${a.salon.id}`, { name: v("name"), phone: v("phone"), address: v("address") }));
+    if (a.kind === "editUser") return run(() => api.put(`/api/platform/users/${a.id}`, { name: v("name"), email: v("email") }));
+    if (a.kind === "password") return run(() => api.post(`/api/platform/users/${a.id}/password`, { password: v("password") }));
+    if (a.kind === "deleteSalon") return run(() => api.del(`/api/platform/salons/${a.salon.id}`));
+    return run(() => api.del(`/api/platform/users/${a.id}`));
+  }
+
+  const deleting = action.kind === "deleteSalon" || action.kind === "deleteUser";
+  return (
+    <Modal title={title} open onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        {action.kind === "editSalon" && (
+          <>
+            <Field label="Nome do salão" name="name" required maxLength={120} defaultValue={action.salon.name} />
+            <Field label="Telefone" name="phone" maxLength={30} defaultValue={action.salon.phone ?? ""} />
+            <Field label="Endereço" name="address" maxLength={255} defaultValue={action.salon.address ?? ""} />
+            <p className="text-xs text-zinc-500">O link /s/{action.salon.slug} não muda, para não quebrar o que o salão já divulgou.</p>
+          </>
+        )}
+        {action.kind === "editUser" && (
+          <>
+            <Field label="Nome" name="name" required maxLength={120} defaultValue={action.name} />
+            <Field label="E-mail (é o login)" name="email" type="email" required maxLength={160} defaultValue={action.email} />
+          </>
+        )}
+        {action.kind === "password" && (
+          <>
+            <p className="text-sm text-zinc-600">
+              A senha atual não pode ser vista: ela fica guardada embaralhada, nem o sistema sabe qual é. Defina uma nova e passe para{" "}
+              <b>{action.email}</b>. A antiga para de funcionar na hora.
+            </p>
+            <PasswordField label="Nova senha (mínimo 6 caracteres)" name="password" required minLength={6} maxLength={100} autoComplete="new-password" />
+          </>
+        )}
+        {deleting && (
+          <>
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">
+              {action.kind === "deleteSalon" ? (
+                <>
+                  Apaga <b>para sempre</b> o salão e tudo dele: usuários, agenda, clientes, serviços, financeiro e fotos. Não dá para
+                  desfazer.
+                  {action.salon.planStatus === "ACTIVE" && (
+                    <>
+                      {" "}
+                      <b>O salão tem plano ativo:</b> cancele antes a assinatura{action.salon.viaPlay ? " na Google Play" : " no Asaas"}, senão a
+                      cobrança continua.
+                    </>
+                  )}
+                </>
+              ) : action.kind === "deleteUser" && action.representative ? (
+                <>
+                  Apaga <b>para sempre</b> o representante, o código dele, as comissões e a loja. Os salões indicados continuam, mas ficam sem
+                  representante. Faça antes o Pix do que ele tiver a receber.
+                </>
+              ) : (
+                <>
+                  Apaga <b>para sempre</b> essa conta. O salão e os dados dele continuam.
+                </>
+              )}
+            </p>
+            <Field
+              label='Para confirmar, digite EXCLUIR'
+              name="confirm"
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+              autoComplete="off"
+            />
+          </>
+        )}
+        <ErrorMessage message={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button variant={deleting ? "danger" : "primary"} disabled={busy || (deleting && confirmText.trim().toUpperCase() !== "EXCLUIR")}>
+            {busy ? "Aguarde..." : deleting ? "Excluir para sempre" : "Salvar"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -310,10 +497,12 @@ function SalonUsers({
   salonId,
   onBlock,
   onUnblock,
+  onAction,
 }: {
   salonId: number;
   onBlock: (u: PlatformUser) => void;
   onUnblock: (u: PlatformUser) => void;
+  onAction: (a: AdminAction) => void;
 }) {
   const { data: users, error } = useApi<PlatformUser[]>(`/api/platform/salons/${salonId}/users`);
   return (
@@ -330,15 +519,26 @@ function SalonUsers({
               <LastSeen at={u.lastSeenAt} />
               {u.blocked && <p className="text-brand-rose">Bloqueado: {u.blockedReason}</p>}
             </div>
-            {u.blocked ? (
-              <Button variant="secondary" size="sm" onClick={() => onUnblock(u)}>
-                Desbloquear
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={() => onAction({ kind: "editUser", id: u.id, name: u.name, email: u.email })}>
+                Editar
               </Button>
-            ) : (
-              <Button variant="danger" size="sm" onClick={() => onBlock(u)}>
-                Bloquear
+              <Button variant="secondary" size="sm" onClick={() => onAction({ kind: "password", id: u.id, name: u.name, email: u.email })}>
+                Nova senha
               </Button>
-            )}
+              {u.blocked ? (
+                <Button variant="secondary" size="sm" onClick={() => onUnblock(u)}>
+                  Desbloquear
+                </Button>
+              ) : (
+                <Button variant="danger" size="sm" onClick={() => onBlock(u)}>
+                  Bloquear
+                </Button>
+              )}
+              <Button variant="danger" size="sm" onClick={() => onAction({ kind: "deleteUser", id: u.id, name: u.name })}>
+                Excluir
+              </Button>
+            </div>
           </li>
         ))}
       </ul>
@@ -393,6 +593,7 @@ function BlockModal({ target, onClose, onDone }: { target: BlockTarget | null; o
 function RepresentativesTab() {
   const { data: reps, error, reload } = useApi<PlatformRepresentative[]>("/api/platform/representatives");
   const [blockTarget, setBlockTarget] = useState<BlockTarget | null>(null);
+  const [action, setAction] = useState<AdminAction | null>(null);
   const [message, setMessage] = useState<string>();
   const [actionError, setActionError] = useState<string>();
 
@@ -470,6 +671,19 @@ function RepresentativesTab() {
                     Bloquear
                   </Button>
                 )}
+                <Button size="sm" variant="secondary" onClick={() => setAction({ kind: "editUser", id: r.userId, name: r.name, email: r.email })}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setAction({ kind: "password", id: r.userId, name: r.name, email: r.email })}>
+                  Nova senha
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => setAction({ kind: "deleteUser", id: r.userId, name: r.name, representative: true })}
+                >
+                  Excluir
+                </Button>
               </div>
             </Card>
           ))}
@@ -480,6 +694,14 @@ function RepresentativesTab() {
         onClose={() => setBlockTarget(null)}
         onDone={() => {
           setBlockTarget(null);
+          reload();
+        }}
+      />
+      <AdminActionModal
+        action={action}
+        onClose={() => setAction(null)}
+        onDone={() => {
+          setAction(null);
           reload();
         }}
       />

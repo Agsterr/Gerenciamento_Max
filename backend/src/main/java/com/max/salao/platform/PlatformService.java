@@ -18,7 +18,10 @@ import com.max.salao.salon.SalonRepository;
 import com.max.salao.security.AccountStatusService;
 import com.max.salao.shared.BusinessException;
 import com.max.salao.shared.NotFoundException;
+import com.max.salao.auth.AccountDeletionService;
 import org.springframework.data.domain.Limit;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,10 +36,17 @@ public class PlatformService {
     private final AccountStatusService statuses;
     private final Clock clock;
     private final PlanService plans;
+    private final JdbcTemplate jdbc;
+    private final PasswordEncoder passwordEncoder;
+    private final AccountDeletionService deletion;
 
     public PlatformService(SalonRepository salons, AppUserRepository users, AccountStatusService statuses,
-                           Clock clock, PlanService plans) {
+                           Clock clock, PlanService plans, JdbcTemplate jdbc, PasswordEncoder passwordEncoder,
+                           AccountDeletionService deletion) {
         this.plans = plans;
+        this.jdbc = jdbc;
+        this.passwordEncoder = passwordEncoder;
+        this.deletion = deletion;
         this.salons = salons;
         this.users = users;
         this.statuses = statuses;
@@ -47,7 +57,73 @@ public class PlatformService {
     public List<SalonSummary> listSalons(String q) {
         List<Salon> found = salons.searchAll(q == null ? "" : q.trim(), Limit.of(MAX_SALONS));
         Map<Long, UserStats> stats = found.isEmpty() ? Map.of() : stats(found.stream().map(Salon::getId).toList());
-        return found.stream().map(s -> toSummary(s, stats.getOrDefault(s.getId(), UserStats.NONE))).toList();
+        Map<Long, String> reps = representativeNames();
+        return found.stream().map(s -> toSummary(s, stats.getOrDefault(s.getId(), UserStats.NONE), reps)).toList();
+    }
+
+    /** Edita nome, telefone e endereço do salão (o link /s/... não muda, para não quebrar o que já foi divulgado). */
+    @Transactional
+    public SalonSummary editSalon(Long id, PlatformDtos.SalonEditRequest req) {
+        Salon salon = salon(id);
+        salon.setName(req.name().trim());
+        salon.setPhone(blankToNull(req.phone()));
+        salon.setAddress(blankToNull(req.address()));
+        return toSummary(salon);
+    }
+
+    /** Apaga o salão com todos os dados. Não cancela assinatura na Play nem no Asaas: isso é feito lá. */
+    @Transactional
+    public void deleteSalon(Long id) {
+        salon(id);
+        deletion.deleteSalon(id);
+        statuses.evictAll();
+    }
+
+    @Transactional
+    public PlatformUser editUser(Long id, PlatformDtos.UserEditRequest req) {
+        AppUser user = user(id);
+        String email = req.email().trim().toLowerCase();
+        users.findByEmailIgnoreCase(email).filter(other -> !other.getId().equals(id)).ifPresent(other -> {
+            throw new BusinessException("Já existe outra conta com esse e-mail");
+        });
+        user.setName(req.name().trim());
+        user.setEmail(email);
+        return toUser(user);
+    }
+
+    /** Define uma senha nova (a antiga não pode ser vista: só fica guardada embaralhada). */
+    @Transactional
+    public PlatformUser setPassword(Long id, String password) {
+        AppUser user = user(id);
+        user.setPasswordHash(passwordEncoder.encode(password));
+        jdbc.update("DELETE FROM password_reset WHERE user_id = ?", id);
+        return toUser(user);
+    }
+
+    /**
+     * Exclui um usuário. Representante: some com o código, comissões e loja, e os salões dele ficam sem indicação.
+     * Único dono de um salão: pede para excluir o salão inteiro.
+     */
+    @Transactional
+    public void deleteUser(Long id) {
+        AppUser user = user(id);
+        if (user.getRole() == Role.OWNER && user.getSalonId() != null
+                && users.findBySalonIdOrderByName(user.getSalonId()).stream()
+                        .noneMatch(u -> !u.getId().equals(id) && u.getRole() == Role.OWNER)) {
+            throw new BusinessException("É o único dono do salão. Para tirar essa conta, exclua o salão inteiro.");
+        }
+        jdbc.update("DELETE FROM app_user WHERE id = ?", id);
+        statuses.evictAll();
+    }
+
+    private Map<Long, String> representativeNames() {
+        return jdbc.query("SELECT r.id, u.name FROM representative r JOIN app_user u ON u.id = r.user_id",
+                (rs, i) -> Map.entry(rs.getLong(1), rs.getString(2))).stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 
     @Transactional
@@ -103,7 +179,7 @@ public class PlatformService {
     private AppUser user(Long id) {
         AppUser user = users.findById(id).orElseThrow(() -> new NotFoundException("Usuário não encontrado"));
         if (user.getRole() == Role.PLATFORM_ADMIN) {
-            throw new BusinessException("O administrador da plataforma não pode ser bloqueado");
+            throw new BusinessException("A conta do administrador da plataforma não pode ser alterada por aqui");
         }
         return user;
     }
@@ -118,14 +194,15 @@ public class PlatformService {
     }
 
     private SalonSummary toSummary(Salon salon) {
-        return toSummary(salon, stats(List.of(salon.getId())).getOrDefault(salon.getId(), UserStats.NONE));
+        return toSummary(salon, stats(List.of(salon.getId())).getOrDefault(salon.getId(), UserStats.NONE), representativeNames());
     }
 
-    private SalonSummary toSummary(Salon s, UserStats stats) {
+    private SalonSummary toSummary(Salon s, UserStats stats, Map<Long, String> reps) {
         return new SalonSummary(s.getId(), s.getName(), s.getSlug(), s.getPhone(), s.getAddress(), s.getCreatedAt(),
                 stats.count(), s.isBlocked(), s.getBlockedReason(), s.getBlockedAt(),
                 s.getPlan(), plans.status(s), s.getTrialEndsAt(), s.getPaidUntil(), s.isBillingPreview(),
-                s.getPlayPurchaseToken() != null, stats.lastSeenAt());
+                s.getPlayPurchaseToken() != null, stats.lastSeenAt(),
+                s.getReferrerId(), s.getReferrerId() == null ? null : reps.get(s.getReferrerId()));
     }
 
     /** Ativa o plano pago (com ou sem vencimento) ou volta/estende o teste grátis. */

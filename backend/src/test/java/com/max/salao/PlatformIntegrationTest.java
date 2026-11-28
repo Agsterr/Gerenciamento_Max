@@ -404,6 +404,75 @@ class PlatformIntegrationTest {
 
     // ---------------- helpers ----------------
 
+    // ---------------- controle total: editar, nova senha, excluir, origem do salão ----------------
+
+    @Test
+    void adminEditsResetsPasswordAndDeletesAccounts() throws Exception {
+        String admin = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+        String repEmail = "rep-" + UUID.randomUUID() + "@teste.com";
+        call(null, post("/api/auth/register-representative"),
+                Map.of("name", "Marta Rep", "email", repEmail, "password", "123456"), status().isCreated());
+        String code = jdbc.queryForObject("SELECT r.code FROM representative r JOIN app_user u ON u.id = r.user_id WHERE u.email = ?",
+                String.class, repEmail);
+        String slug = "salao-" + UUID.randomUUID().toString().substring(0, 8);
+        JsonNode res = call(null, post("/api/auth/register"), Map.of("salonName", "Salão Indicado", "slug", slug,
+                "ownerName", "Dona", "email", slug + "@teste.com", "password", "123456", "referralCode", code), status().isCreated());
+        long salonId = res.at("/user/salonId").asLong();
+        Salon direct = register();
+
+        // cada salão mostra quem indicou (ou nada, se veio direto)
+        JsonNode indicated = call(admin, get("/api/platform/salons?q=" + slug), null, status().isOk()).get(0);
+        assertThat(indicated.get("referrerName").asText()).isEqualTo("Marta Rep");
+        assertThat(call(admin, get("/api/platform/salons?q=" + direct.slug), null, status().isOk()).get(0).get("referrerId").isNull())
+                .isTrue();
+
+        // editar o salão e a conta da dona; e-mail de outra conta é recusado
+        call(admin, put("/api/platform/salons/" + salonId), Map.of("name", "Salão Novo Nome", "phone", "(11) 90000-0000",
+                "address", ""), status().isOk());
+        assertThat(jdbc.queryForObject("SELECT name FROM salon WHERE id = ?", String.class, salonId)).isEqualTo("Salão Novo Nome");
+        long ownerId = jdbc.queryForObject("SELECT id FROM app_user WHERE salon_id = ?", Long.class, salonId);
+        String newEmail = "nova-" + slug + "@teste.com";
+        call(admin, put("/api/platform/users/" + ownerId), Map.of("name", "Dona Nova", "email", repEmail),
+                status().isUnprocessableEntity());
+        call(admin, put("/api/platform/users/" + ownerId), Map.of("name", "Dona Nova", "email", newEmail), status().isOk());
+
+        // nova senha: a antiga deixa de valer
+        call(admin, post("/api/platform/users/" + ownerId + "/password"), Map.of("password", "senhaNova9"), status().isOk());
+        call(null, post("/api/auth/login"), Map.of("email", newEmail, "password", "123456"), status().isUnauthorized());
+        String owner = login(newEmail, "senhaNova9");
+
+        // salão comum não usa nada disso
+        call(owner, put("/api/platform/users/" + ownerId), Map.of("name", "x", "email", newEmail), status().isForbidden());
+
+        // a única dona não sai sozinha; funcionária sai
+        call(admin, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/platform/users/" + ownerId),
+                null, status().isUnprocessableEntity());
+        String staffEmail = "staff-" + UUID.randomUUID() + "@teste.com";
+        call(owner, post("/api/users"), Map.of("name", "Recepção", "email", staffEmail, "password", "123456", "role", "STAFF"),
+                status().isCreated());
+        long staffId = jdbc.queryForObject("SELECT id FROM app_user WHERE email = ?", Long.class, staffEmail);
+        call(admin, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/platform/users/" + staffId),
+                null, status().isNoContent());
+
+        // excluir o representante: o salão fica sem indicação
+        long repUserId = jdbc.queryForObject("SELECT id FROM app_user WHERE email = ?", Long.class, repEmail);
+        call(admin, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/platform/users/" + repUserId),
+                null, status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT referrer_id FROM salon WHERE id = ?", Long.class, salonId)).isNull();
+
+        // excluir o salão inteiro: some com os usuários e o login para de funcionar
+        call(admin, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/platform/salons/" + salonId),
+                null, status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM salon WHERE id = ?", Long.class, salonId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE salon_id = ?", Long.class, salonId)).isZero();
+        call(null, post("/api/auth/login"), Map.of("email", newEmail, "password", "senhaNova9"), status().isUnauthorized());
+
+        // a conta do administrador não é mexida por aqui
+        long adminId = jdbc.queryForObject("SELECT id FROM app_user WHERE email = ?", Long.class, ADMIN_EMAIL);
+        call(admin, post("/api/platform/users/" + adminId + "/password"), Map.of("password", "qualquer1"),
+                status().isUnprocessableEntity());
+    }
+
     private record Salon(long id, String slug, String token) {
     }
 

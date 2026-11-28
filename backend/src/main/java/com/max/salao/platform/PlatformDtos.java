@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import com.max.salao.auth.Role;
 import com.max.salao.plan.Plan;
 import com.max.salao.plan.PlanStatus;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -35,7 +36,20 @@ public final class PlatformDtos {
             boolean billingPreview,
             boolean viaPlay,
             /* último uso por qualquer usuário do salão; nulo = nenhum desde que passamos a registrar */
-            LocalDateTime lastSeenAt) {
+            LocalDateTime lastSeenAt,
+            /* representante que indicou; nulos = veio direto (site ou loja, sem link) */
+            Long referrerId,
+            String referrerName) {
+    }
+
+    public record SalonEditRequest(@NotBlank @Size(max = 120) String name, @Size(max = 30) String phone,
+                                   @Size(max = 255) String address) {
+    }
+
+    public record UserEditRequest(@NotBlank @Size(max = 120) String name, @NotBlank @Email @Size(max = 160) String email) {
+    }
+
+    public record PasswordRequest(@NotBlank @Size(min = 6, max = 100) String password) {
     }
 
     /** PAID com {@code paidUntil} nulo = sem vencimento; TRIAL usa {@code trialEndsAt}. */

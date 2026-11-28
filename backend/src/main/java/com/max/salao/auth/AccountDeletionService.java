@@ -49,6 +49,13 @@ public class AccountDeletionService {
             users.delete(user);
             return false;
         }
+        deleteSalon(salonId);
+        return true;
+    }
+
+    /** Apaga o salão e todos os dados dele (usuários, agenda, clientes, fotos...). Também usado pelo painel da plataforma. */
+    @Transactional
+    public void deleteSalon(Long salonId) {
         // fotos do portfólio saem também do R2/disco
         List<String> keys = jdbc.queryForList(
                 "SELECT image_key FROM portfolio_photo WHERE tenant_id = ? UNION ALL SELECT thumb_key FROM portfolio_photo WHERE tenant_id = ?",
@@ -59,6 +66,5 @@ public class AccountDeletionService {
         }
         jdbc.update("DELETE FROM app_user WHERE salon_id = ?", salonId);
         jdbc.update("DELETE FROM salon WHERE id = ?", salonId);
-        return true;
     }
 }

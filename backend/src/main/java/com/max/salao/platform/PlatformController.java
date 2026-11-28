@@ -15,6 +15,7 @@ import com.max.salao.release.MobileApp;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -58,6 +59,33 @@ public class PlatformController {
     @PostMapping("/salons/{id}/unblock")
     public SalonSummary unblockSalon(@PathVariable Long id) {
         return service.unblockSalon(id);
+    }
+
+    @PutMapping("/salons/{id}")
+    public SalonSummary editSalon(@PathVariable Long id, @Valid @RequestBody PlatformDtos.SalonEditRequest req) {
+        return service.editSalon(id, req);
+    }
+
+    @DeleteMapping("/salons/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteSalon(@PathVariable Long id) {
+        service.deleteSalon(id);
+    }
+
+    @PutMapping("/users/{id}")
+    public PlatformUser editUser(@PathVariable Long id, @Valid @RequestBody PlatformDtos.UserEditRequest req) {
+        return service.editUser(id, req);
+    }
+
+    @PostMapping("/users/{id}/password")
+    public PlatformUser setPassword(@PathVariable Long id, @Valid @RequestBody PlatformDtos.PasswordRequest req) {
+        return service.setPassword(id, req.password());
+    }
+
+    @DeleteMapping("/users/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteUser(@PathVariable Long id) {
+        service.deleteUser(id);
     }
 
     @PostMapping("/salons/{id}/plan")

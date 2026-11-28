@@ -34,6 +34,9 @@ export type PlatformSalon = {
   viaPlay: boolean;
   /** Último uso do painel ou do app por alguém do salão; nulo = sem registro. */
   lastSeenAt: string | null;
+  /** Representante que indicou; nulo = veio direto (site ou loja, sem link). */
+  referrerId: number | null;
+  referrerName: string | null;
 };
 
 export type PlatformUser = {
