@@ -20,7 +20,9 @@ public class BillingController {
     public record CheckoutRequest(@Size(max = 30) String cpfCnpj) {
     }
 
-    public record VerifyRequest(@NotBlank @Size(max = 100) String productId, @NotBlank @Size(max = 400) String purchaseToken) {
+    /** {@code transfer}: a assinatura desta conta Google está em outro salão e a pessoa pediu para trazê-la para este. */
+    public record VerifyRequest(@NotBlank @Size(max = 100) String productId, @NotBlank @Size(max = 400) String purchaseToken,
+                                Boolean transfer) {
     }
 
     private final BillingService billing;
@@ -32,7 +34,7 @@ public class BillingController {
     /** O app acabou de comprar (ou restaurou): a API confere com a Google e ativa o plano. */
     @PostMapping("/api/billing/play/verify")
     public PlanInfo verify(@Valid @RequestBody VerifyRequest req) {
-        return billing.verify(req.productId(), req.purchaseToken());
+        return billing.verify(req.productId(), req.purchaseToken(), Boolean.TRUE.equals(req.transfer()));
     }
 
     /** Reconfere a assinatura que já está ligada ao salão. */

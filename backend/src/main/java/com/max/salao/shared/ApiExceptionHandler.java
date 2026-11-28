@@ -22,7 +22,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     ProblemDetail business(BusinessException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        if (ex.getCode() != null) {
+            problem.setProperty("code", ex.getCode());
+        }
+        return problem;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

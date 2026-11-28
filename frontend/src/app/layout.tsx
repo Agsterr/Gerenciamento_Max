@@ -20,7 +20,9 @@ export const metadata: Metadata = {
   description: "Agenda, clientes, serviços, produtos e financeiro do seu salão. Seus clientes agendam online em 1 minuto.",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#E5267A" };
+// O site é feito em tema claro: "only light" impede o modo escuro forçado do navegador (Chrome/Samsung),
+// que escurecia o degradê da marca e deixava o texto ilegível.
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#E5267A", colorScheme: "only light" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

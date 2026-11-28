@@ -95,7 +95,15 @@ class PlatformIntegrationTest {
             assertThat(call(b.token, get("/api/salon/plan"), null, status().isOk()).get("billingAvailable").asBoolean()).isTrue();
             JsonNode stolen = call(b.token, post("/api/billing/play/verify"),
                     Map.of("productId", "salao_max_mensal", "purchaseToken", "tok-" + a.slug), status().isUnprocessableEntity());
-            assertThat(stolen.get("detail").asText()).contains("outro salão");
+            assertThat(stolen.get("code").asText()).isEqualTo("PLAY_SUBSCRIPTION_IN_OTHER_SALON");
+            assertThat(stolen.get("detail").asText()).contains("Salão Teste");
+
+            // quem tem a conta Google que paga pode trazer a assinatura para o outro salão: o primeiro perde o plano
+            JsonNode moved = call(b.token, post("/api/billing/play/verify"),
+                    Map.of("productId", "salao_max_mensal", "purchaseToken", "tok-" + a.slug, "transfer", true), status().isOk());
+            assertThat(moved.get("status").asText()).isEqualTo("ACTIVE");
+            assertThat(call(a.token, get("/api/salon/plan"), null, status().isOk()).get("status").asText()).isEqualTo("EXPIRED");
+            assertThat(jdbc.queryForObject("SELECT play_purchase_token FROM salon WHERE id = ?", String.class, a.id)).isNull();
         } finally {
             on.put("billingEnabled", false);
             call(admin, put("/api/platform/settings"), on, status().isOk());

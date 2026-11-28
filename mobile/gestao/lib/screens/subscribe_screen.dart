@@ -55,6 +55,9 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
       final res = await _iap.queryProductDetails({widget.plan.playProductId});
       if (res.productDetails.isEmpty) throw 'A assinatura ainda não está disponível na loja. Tente mais tarde.';
       if (mounted) setState(() => _product = res.productDetails.first);
+      // a conta Google do celular pode já ter a assinatura (outro aparelho, reinstalação ou outro salão):
+      // a Play devolve como "restored" e o servidor decide o que fazer
+      unawaited(_iap.restorePurchases().catchError((_) {}));
     } catch (e) {
       _error = e.toString();
     } finally {
@@ -82,23 +85,38 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
         case PurchaseStatus.pending:
           if (mounted) setState(() => _busy = true);
         case PurchaseStatus.error:
-          _fail(p.error?.message ?? 'Não foi possível concluir a compra.');
           if (p.pendingCompletePurchase) await _iap.completePurchase(p);
+          if (_alreadyOwned(p.error)) {
+            // "Você já tem uma assinatura": busca a assinatura da conta Google e confere com o servidor
+            if (mounted) setState(() => _busy = true);
+            unawaited(_iap.restorePurchases().catchError((Object e) => _fail(e)));
+          } else {
+            _fail(p.error?.message ?? 'Não foi possível concluir a compra.');
+          }
         case PurchaseStatus.canceled:
           if (mounted) setState(() => _busy = false);
           if (p.pendingCompletePurchase) await _iap.completePurchase(p);
         case PurchaseStatus.purchased:
-        case PurchaseStatus.restored:
           await _verify(p);
+        case PurchaseStatus.restored:
+          // conferência ao abrir a tela: sem a pessoa ter tocado em Assinar, erro comum não aparece
+          await _verify(p, quiet: !_busy);
       }
     }
   }
 
-  Future<void> _verify(PurchaseDetails p) async {
+  static bool _alreadyOwned(IAPError? e) {
+    final text = '${e?.code} ${e?.message} ${e?.details}'.toLowerCase();
+    return text.contains('alreadyowned') || text.contains('already_owned') || text.contains('already owned');
+  }
+
+  Future<void> _verify(PurchaseDetails p, {bool transfer = false, bool quiet = false}) async {
+    if (p.productID != widget.plan.playProductId || _done) return;
     try {
       await widget.session.api.post('/api/billing/play/verify', {
         'productId': p.productID,
         'purchaseToken': p.verificationData.serverVerificationData,
+        if (transfer) 'transfer': true,
       });
       if (p.pendingCompletePurchase) await _iap.completePurchase(p);
       if (!mounted) return;
@@ -106,8 +124,24 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
         _busy = false;
         _done = true;
       });
+    } on ApiException catch (e) {
+      if (e.code != inOtherSalonCode) return quiet ? null : _fail(e);
+      if (p.pendingCompletePurchase) await _iap.completePurchase(p);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final choice = await showSubscriptionElsewhereDialog(context, e.message);
+      if (!mounted) return;
+      switch (choice) {
+        case SubscriptionElsewhere.move:
+          setState(() => _busy = true);
+          await _verify(p, transfer: true);
+        case SubscriptionElsewhere.manage:
+          await openUrl(Uri.parse('https://play.google.com/store/account/subscriptions'));
+        case null:
+          break;
+      }
     } catch (e) {
-      _fail(e);
+      if (!quiet) _fail(e);
     }
   }
 
@@ -173,4 +207,50 @@ class _Benefit extends StatelessWidget {
           Expanded(child: Text(label)),
         ]),
       );
+}
+
+/// Código que o servidor manda quando a assinatura da conta Google já está em outro salão.
+const inOtherSalonCode = 'PLAY_SUBSCRIPTION_IN_OTHER_SALON';
+
+enum SubscriptionElsewhere { move, manage }
+
+/// A conta Google do celular já paga o Salão Max de outro salão: explica e deixa a pessoa escolher.
+Future<SubscriptionElsewhere?> showSubscriptionElsewhereDialog(BuildContext context, String message) {
+  final text = Theme.of(context).textTheme;
+  return showModalBottomSheet<SubscriptionElsewhere>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.info_outline_rounded, size: 40, color: Brand.rose),
+          const SizedBox(height: 8),
+          Text('Sua conta Google já tem uma assinatura', textAlign: TextAlign.center, style: text.titleLarge),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          Text(
+            'Você pode trazer a assinatura para este salão (o outro volta para o plano grátis) ou cancelar a antiga '
+            'na Google Play e assinar de novo aqui.',
+            textAlign: TextAlign.center,
+            style: text.bodySmall?.copyWith(color: Brand.muted),
+          ),
+          const SizedBox(height: 16),
+          GradientButton(
+            label: 'Usar neste salão',
+            icon: Icons.swap_horiz_rounded,
+            onPressed: () => Navigator.pop(context, SubscriptionElsewhere.move),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, SubscriptionElsewhere.manage),
+            child: const Text('Gerenciar na Google Play'),
+          ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Agora não')),
+        ]),
+      ),
+    ),
+  );
 }

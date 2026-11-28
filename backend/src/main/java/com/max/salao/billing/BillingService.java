@@ -64,9 +64,20 @@ public class BillingService {
         this.clock = clock;
     }
 
-    /** Compra feita no app: confere com a Google e ativa o plano. */
-    @Transactional
+    /** Código do erro "a assinatura desta conta Google já está em outro salão" (o app oferece mudar de salão). */
+    public static final String IN_OTHER_SALON = "PLAY_SUBSCRIPTION_IN_OTHER_SALON";
+
     public PlanInfo verify(String productId, String purchaseToken) {
+        return verify(productId, purchaseToken, false);
+    }
+
+    /**
+     * Compra feita no app (ou já existente na conta Google): confere com a Google e ativa o plano.
+     * Uma conta Google só tem uma assinatura; se ela já está em outro salão, só muda com {@code transfer}
+     * (quem tem o token é quem paga). O outro salão perde o plano pago na hora.
+     */
+    @Transactional
+    public PlanInfo verify(String productId, String purchaseToken, boolean transfer) {
         Salon salon = salons.current();
         PlatformSettings.Values cfg = settings.get();
         if (!cfg.billingEnabled() && !salon.isBillingPreview()) {
@@ -75,11 +86,12 @@ public class BillingService {
         if (!cfg.playProductId().equals(productId)) {
             throw new BusinessException("Produto de assinatura desconhecido.");
         }
-        salonRepository.findByPlayPurchaseToken(purchaseToken)
-                .filter(other -> !other.getId().equals(salon.getId()))
-                .ifPresent(other -> {
-                    throw new BusinessException("Esta assinatura já está em uso por outro salão.");
-                });
+        Salon other = salonRepository.findByPlayPurchaseToken(purchaseToken)
+                .filter(o -> !o.getId().equals(salon.getId())).orElse(null);
+        if (other != null && !transfer) {
+            throw new BusinessException("A assinatura da sua conta Google já está no salão \"" + other.getName()
+                    + "\". Uma conta Google só pode ter uma assinatura do Salão Max.", IN_OTHER_SALON);
+        }
 
         PlaySubscription sub = play.lookup(purchaseToken);
         if (!sub.entitled(Instant.now())) {
@@ -87,6 +99,12 @@ public class BillingService {
         }
         if (!sub.acknowledged()) {
             play.acknowledge(productId, purchaseToken);
+        }
+        if (other != null) {
+            log.info("Assinatura da Play mudou do salão {} para o salão {}", other.getId(), salon.getId());
+            other.setPlayPurchaseToken(null);
+            other.setPaidUntil(LocalDate.now(clock).minusDays(1));
+            salonRepository.saveAndFlush(other);
         }
         apply(salon, purchaseToken, sub);
         try {

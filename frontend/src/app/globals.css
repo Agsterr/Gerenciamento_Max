@@ -11,6 +11,10 @@
   --color-brand-canvas: #fff7fa;
 }
 
+:root {
+  color-scheme: only light;
+}
+
 body {
   background: var(--color-brand-canvas);
   color: var(--color-brand-ink);
