@@ -103,3 +103,7 @@ export const api = {
   /** multipart/form-data (o navegador define o boundary). */
   upload: <T>(path: string, form: FormData) => request<T>("POST", path, form),
 };
+
+/** App de gestão na Google Play. Com o código, a Play entrega "ref=CODIGO" ao app na instalação e o cadastro já vem indicado. */
+export const playGestaoUrl = (refCode?: string) =>
+  `https://play.google.com/store/apps/details?id=io.github.agsterr.salaomax.gestao${refCode ? `&referrer=ref%3D${encodeURIComponent(refCode)}` : ""}`;

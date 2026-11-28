@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:salao_core/salao_core.dart';
 
+import '../install_referral.dart';
 import '../session.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -21,12 +22,57 @@ class _LoginScreenState extends State<LoginScreen> {
   final _salonName = TextEditingController();
   final _slug = TextEditingController();
   final _ownerName = TextEditingController();
+  final _ref = TextEditingController();
   bool _register = false;
   bool _busy = false;
 
+  /// Primeiro nome do representante do código ("Indicado por Maria"); null enquanto não conferiu.
+  String? _refName;
+  bool _refInvalid = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadInstallReferral();
+  }
+
+  /// Instalou pelo link da Play de um representante: o código já vem preenchido no cadastro.
+  Future<void> _loadInstallReferral() async {
+    final code = await installReferralCode();
+    if (code == null || !mounted) return;
+    setState(() {
+      _ref.text = code;
+      // quem chegou pelo link de um representante quase sempre é salão novo
+      if ((widget.session.lastEmail ?? '').isEmpty) _register = true;
+    });
+    _checkRef();
+  }
+
+  Future<void> _checkRef() async {
+    final code = _ref.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      setState(() {
+        _refName = null;
+        _refInvalid = false;
+      });
+      return;
+    }
+    try {
+      final r = await widget.session.api.get('/api/public/referral/${Uri.encodeComponent(code)}');
+      if (!mounted || _ref.text.trim().toUpperCase() != code) return;
+      final valid = r is Map && r['valid'] == true;
+      setState(() {
+        _refName = valid ? (r['name'] as String? ?? '') : null;
+        _refInvalid = !valid;
+      });
+    } catch (_) {
+      // sem internet: o servidor confere no cadastro
+    }
+  }
+
   @override
   void dispose() {
-    for (final c in [_email, _password, _confirm, _salonName, _slug, _ownerName]) {
+    for (final c in [_email, _password, _confirm, _salonName, _slug, _ownerName, _ref]) {
       c.dispose();
     }
     super.dispose();
@@ -54,6 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
           'ownerName': _ownerName.text.trim(),
           'email': _email.text.trim(),
           'password': _password.text,
+          if (_ref.text.trim().isNotEmpty) 'referralCode': _ref.text.trim().toUpperCase(),
         });
       } else {
         await widget.session.login(_email.text.trim(), _password.text, keepSignedIn: _keep);
@@ -179,6 +226,31 @@ class _LoginScreenState extends State<LoginScreen> {
                                 autofillHints: const [AutofillHints.newPassword],
                                 validator: (v) => v != _password.text ? 'As senhas não conferem' : null,
                                 onFieldSubmitted: (_) => _submit(),
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _ref,
+                                textCapitalization: TextCapitalization.characters,
+                                decoration: InputDecoration(
+                                  labelText: 'Código de indicação',
+                                  prefixIcon: const Icon(Icons.handshake_outlined),
+                                  helperText: _refName != null
+                                      ? (_refName!.isEmpty ? 'Código válido' : 'Indicado por $_refName')
+                                      : 'Opcional: de quem te apresentou o app',
+                                  errorText: _refInvalid ? 'Código não encontrado' : null,
+                                ),
+                                onChanged: (_) {
+                                  if (_refName != null || _refInvalid) {
+                                    setState(() {
+                                      _refName = null;
+                                      _refInvalid = false;
+                                    });
+                                  }
+                                },
+                                onEditingComplete: () {
+                                  _checkRef();
+                                  FocusScope.of(context).unfocus();
+                                },
                               ),
                             ],
                             if (!_register)

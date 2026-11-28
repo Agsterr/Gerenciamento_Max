@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { PhoneFrame } from "@/components/PhoneFrame";
+import { playGestaoUrl } from "@/lib/api";
 
 /** Apresentação digital do Salão Max: um link só, três públicos (salão, cliente e representante). */
 export type Audience = "salao" | "cliente" | "representante";
@@ -14,7 +15,7 @@ const PRICE_PLAY = "58,90";
 const COMMISSION = 15;
 const TRIAL_DAYS = 14;
 const SITE = "salaomax.focodev.com.br";
-/** Passe para true quando os apps estiverem publicados na Google Play. */
+/** App do cliente na Google Play: passe para true quando sair do teste fechado (o de gestão já está publicado). */
 const PLAY_LIVE = false;
 const REF_KEY = "salao.ref";
 
@@ -271,7 +272,7 @@ const SALON_STEPS = [
   ["Receba e atenda", "Os agendamentos caem na agenda. É só confirmar, atender e acompanhar o lucro."],
 ];
 
-function Salon({ signup, goTo }: { signup: string; goTo: (a: Audience) => void }) {
+function Salon({ signup, play, goTo }: { signup: string; play: string; goTo: (a: Audience) => void }) {
   const [mode, setMode] = useState<"web" | "app">("web");
   return (
     <>
@@ -391,11 +392,10 @@ function Salon({ signup, goTo }: { signup: string; goTo: (a: Audience) => void }
                       <b className="text-2xl">R$ {PRICE_PLAY}</b>
                       <span className="text-sm text-white/70">/mês</span>
                     </p>
-                    <Link href="/baixar" className="rounded-2xl bg-white/10 px-5 py-3 font-bold ring-1 ring-white/20 hover:bg-white/15">
-                      {PLAY_LIVE ? "Baixar na Google Play" : "Baixar o app agora"}
-                    </Link>
+                    <a href={play} target="_blank" rel="noreferrer" className="rounded-2xl bg-white/10 px-5 py-3 font-bold ring-1 ring-white/20 hover:bg-white/15">
+                      Baixar na Google Play
+                    </a>
                   </div>
-                  {!PLAY_LIVE && <p className="mt-3 text-sm text-white/60">Em breve também na Google Play.</p>}
                 </div>
                 <div className="order-1 mx-auto flex w-full max-w-sm gap-4 lg:order-2">
                   <PhoneFrame src="/screens/gestao-agenda.webp" top="#2F1762" alt="Agenda do dia no app" className="float-slow w-1/2" />
@@ -901,6 +901,8 @@ export function Presentation({ code, audiences = ["salao", "cliente", "represent
   const [aud, setAud] = useState<Audience>(tabs[0].id);
   const [shared, setShared] = useState(false);
   const signup = code ? `/cadastro?ref=${code}` : "/cadastro";
+  // com o código, a Play entrega a indicação ao app e o cadastro já vem preenchido
+  const play = playGestaoUrl(code);
 
   useEffect(() => {
     const h = window.location.hash.replace("#", "") as Audience;
@@ -1032,7 +1034,7 @@ export function Presentation({ code, audiences = ["salao", "cliente", "represent
       </section>
 
       <div key={`c-${aud}`} className="hero-in">
-        {aud === "salao" && <Salon signup={signup} goTo={goTo} />}
+        {aud === "salao" && <Salon signup={signup} play={play} goTo={goTo} />}
         {aud === "cliente" && <Client goTo={goTo} />}
         {aud === "representante" && <Rep code={code} />}
       </div>

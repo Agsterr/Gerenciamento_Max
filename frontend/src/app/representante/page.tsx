@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Stat } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, playGestaoUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCents, formatDate } from "@/lib/format";
 import type { RepDashboard, RepInvite } from "@/lib/types";
@@ -106,6 +106,8 @@ function Dashboard() {
     },
   ];
   const pixValue = pix ?? d.pixKey ?? "";
+  const play = playGestaoUrl(d.code);
+  const playMsg = `Baixe o Salão Max Gestão na Play Store e teste grátis: ${play}`;
 
   async function copy() {
     try {
@@ -157,6 +159,38 @@ function Dashboard() {
             Enviar pelo WhatsApp
           </a>
         </div>
+      </Card>
+
+      <Card>
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
+              <path d="M4.2 2.6c-.3.3-.4.7-.4 1.2v16.4c0 .5.1.9.4 1.2l9.1-9.4-9.1-9.4Zm10.3 10.6 2.6 2.7-11 6.3c-.4.2-.8.3-1.1.2l9.5-9.2Zm0-2.4L5 1.6c.3-.1.7 0 1.1.2l11 6.3-2.6 2.7Zm3.9-1.9 3 1.7c.9.5.9 1.8 0 2.3l-3 1.7-2.8-2.9 2.8-2.8Z" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <p className="font-extrabold text-brand-ink">App na Play Store com o seu código</p>
+            <p className="text-sm text-zinc-600">
+              Para o dono do salão baixar direto no celular Android. Quem instala por este link já abre o cadastro com o seu código
+              preenchido, e o salão fica indicado por você.
+            </p>
+          </div>
+        </div>
+        <p className="mt-3 break-all rounded-xl bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-800">{play}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button onClick={() => copyLink("play", play)}>{copiedKey === "play" ? "Copiado!" : "Copiar link"}</Button>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(playMsg)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white"
+          >
+            WhatsApp
+          </a>
+        </div>
+        <p className="mt-2 text-xs text-zinc-500">
+          Se a pessoa instalar o app de outro jeito, peça para digitar o código <b>{d.code}</b> no campo “Código de indicação” do cadastro.
+        </p>
       </Card>
 
       <Card className="flex flex-wrap items-center justify-between gap-3">

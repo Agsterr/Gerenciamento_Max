@@ -82,6 +82,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Código do representante no link da Play (play.google.com/...&referrer=ref%3DCODIGO).
+    implementation("com.android.installreferrer:installreferrer:2.2")
 }
 
 dependencies {

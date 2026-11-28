@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
-import { appDownloadUrl } from "@/lib/api";
+import { appDownloadUrl, playGestaoUrl } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "Baixar os apps — Salão Max",
@@ -36,7 +36,7 @@ export default function DownloadPage() {
         </Link>
         <h1 className="mt-10 text-3xl font-extrabold tracking-tight sm:text-4xl">Baixe os apps</h1>
         <p className="mt-2 text-white/75">
-          Instalação direta no Android. Os apps avisam sozinhos quando sai uma versão nova.
+          O Salão Max Gestão está na Google Play. Também dá para instalar direto no Android pelo APK, que avisa sozinho quando sai uma versão nova.
         </p>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
@@ -46,12 +46,28 @@ export default function DownloadPage() {
               <p className="mt-4 text-sm font-extrabold uppercase tracking-widest text-brand-rose">{app.who}</p>
               <h2 className="text-xl font-extrabold">{app.name}</h2>
               <p className="mt-1 text-brand-muted">{app.text}</p>
-              <a
-                href={appDownloadUrl(app.id)}
-                className="bg-brand shadow-glow mt-5 inline-flex items-center gap-2 rounded-2xl px-5 py-3 font-bold text-white"
-              >
-                Baixar APK <Icon name="arrow" />
-              </a>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {app.id === "gestao" && (
+                  <a
+                    href={playGestaoUrl()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="bg-brand shadow-glow inline-flex items-center gap-2 rounded-2xl px-5 py-3 font-bold text-white"
+                  >
+                    Google Play <Icon name="arrow" />
+                  </a>
+                )}
+                <a
+                  href={appDownloadUrl(app.id)}
+                  className={
+                    app.id === "gestao"
+                      ? "inline-flex items-center gap-2 rounded-2xl bg-zinc-100 px-5 py-3 font-bold text-zinc-800"
+                      : "bg-brand shadow-glow inline-flex items-center gap-2 rounded-2xl px-5 py-3 font-bold text-white"
+                  }
+                >
+                  Baixar APK <Icon name="arrow" />
+                </a>
+              </div>
             </div>
           ))}
         </div>
