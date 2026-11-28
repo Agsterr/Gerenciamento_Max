@@ -85,12 +85,16 @@ async function request<T>(method: string, path: string, body?: unknown, retried 
   if ((res.status === 401 || blocked) && token) {
     tokenStore.clear();
     credStore.clear();
-    if (typeof window !== "undefined" && window.location.pathname.startsWith("/painel")) {
-      window.location.href = "/login";
+    if (typeof window !== "undefined") {
+      const here = window.location.pathname;
+      // sessão vencida: volta para a tela de entrar de cada área (a da plataforma é a própria página)
+      if (here.startsWith("/painel") || here.startsWith("/representante")) window.location.href = "/login";
+      else if (here.startsWith("/plataforma")) window.location.reload();
     }
   }
   if (!res.ok) {
-    throw new ApiError(res.status, problem?.detail ?? problem?.message ?? `Erro ${res.status}`, problem?.code);
+    const fallback = res.status === 401 && token ? "Sua sessão expirou. Entre de novo." : `Erro ${res.status}`;
+    throw new ApiError(res.status, problem?.detail ?? problem?.message ?? fallback, problem?.code);
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
