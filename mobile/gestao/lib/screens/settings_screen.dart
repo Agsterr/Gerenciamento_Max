@@ -267,7 +267,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tile(Icons.local_offer_outlined, 'Pacotes e promoções', () => _open(PromotionsScreen(session: _session))),
                 ]),
               ),
-              if (_plan != null && (_plan!.billingAvailable || _plan!.managedByPlay || _plan!.activeOutsideStore)) ...[
+              if (_plan != null && (_plan!.subscribed || _plan!.canSubscribeInStore)) ...[
                 const SectionTitle('Assinatura'),
                 SoftCard(
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -282,7 +282,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ? 'Sem limites de profissionais, serviços e clientes'
                               : _plan!.daysLeft == 1 ? 'Falta 1 dia para a próxima renovação' : 'Faltam ${_plan!.daysLeft} dias para a próxima renovação',
                         )
-                      : _plan!.managedByPlay
+                      // já assina pela Play: só gerenciar na loja; teste grátis ou vencido: assinar
+                      : _plan!.subscribed
                       ? tile(Icons.manage_accounts_outlined, 'Gerenciar assinatura na Google Play',
                           () => openUrl(Uri.parse('https://play.google.com/store/account/subscriptions')))
                       : tile(Icons.workspace_premium_outlined, 'Assinar o plano completo', () async {

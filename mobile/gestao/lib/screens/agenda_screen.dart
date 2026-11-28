@@ -678,7 +678,15 @@ class PlanBanner extends StatelessWidget {
                     '${plan.services.$1}/${plan.services.$2} serviços · ${plan.customers.$1}/${plan.customers.$2} clientes',
             style: text.bodySmall?.copyWith(color: expired ? const Color(0xFF9F1239) : const Color(0xFF92400E)),
           ),
-          if (onSubscribe != null) ...[
+          if (plan.subscribed && plan.managedByPlay) ...[
+            // já é assinante pela Play: nada de assinar de novo, só ver/cancelar a assinatura na loja
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => openUrl(Uri.parse('https://play.google.com/store/account/subscriptions')),
+              icon: const Icon(Icons.manage_accounts_outlined),
+              label: const Text('Ver na Google Play'),
+            ),
+          ] else if (onSubscribe != null) ...[
             const SizedBox(height: 8),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: Brand.rose, foregroundColor: Colors.white),

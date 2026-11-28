@@ -67,7 +67,7 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
 
   Future<void> _buy() async {
     final product = _product;
-    if (product == null) return;
+    if (product == null || widget.plan.subscribed) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -153,7 +153,21 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
       appBar: AppBar(title: const Text('Assinar o Salão Max')),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(20), children: [
-          if (_done) ...[
+          if (!_done && widget.plan.subscribed) ...[
+            // já é assinante (aberto por algum atalho antigo): nada de comprar de novo
+            Icon(Icons.verified_rounded, size: 72, color: Brand.rose),
+            const SizedBox(height: 12),
+            Text('Você já é assinante', textAlign: TextAlign.center, style: text.headlineSmall),
+            const SizedBox(height: 8),
+            const Text('Seu plano completo está ativo. Não é preciso assinar de novo.', textAlign: TextAlign.center),
+            const SizedBox(height: 20),
+            if (widget.plan.managedByPlay)
+              OutlinedButton(
+                onPressed: () => openUrl(Uri.parse('https://play.google.com/store/account/subscriptions')),
+                child: const Text('Ver na Google Play'),
+              ),
+            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar')),
+          ] else if (_done) ...[
             Icon(Icons.check_circle_rounded, size: 72, color: Brand.rose),
             const SizedBox(height: 12),
             Text('Assinatura ativa!', textAlign: TextAlign.center, style: text.headlineSmall),

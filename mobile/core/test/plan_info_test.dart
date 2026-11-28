@@ -20,6 +20,9 @@ void main() {
     expect(_p('ACTIVE', paid: true).canSubscribeInStore, isFalse); // liberado pela plataforma
     expect(_p('ACTIVE', paid: true, web: true).activeOutsideStore, isTrue);
     expect(_p('ACTIVE', paid: true, play: true).activeOutsideStore, isFalse);
+    // já assina pela Play: também não aparece "Assinar" de novo
+    expect(_p('ACTIVE', paid: true, play: true).canSubscribeInStore, isFalse);
+    expect(_p('ACTIVE', paid: true, play: true).subscribed, isTrue);
   });
 
   test('teste grátis e plano vencido podem assinar pela loja', () {

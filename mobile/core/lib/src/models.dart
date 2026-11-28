@@ -928,8 +928,11 @@ class PlanInfo {
   /// o app da loja não oferece assinar de novo, para ninguém pagar duas vezes.
   bool get activeOutsideStore => status == 'ACTIVE' && paid && !managedByPlay;
 
-  /// Pode assinar pela loja agora.
-  bool get canSubscribeInStore => billingAvailable && !activeOutsideStore;
+  /// Plano pago e em dia (pela Play, pelo site ou liberado): já é assinante.
+  bool get subscribed => status == 'ACTIVE' && paid;
+
+  /// Pode assinar pela loja agora: só quem ainda não é assinante (teste grátis ou plano vencido).
+  bool get canSubscribeInStore => billingAvailable && !subscribed;
 
   bool get expired => status == 'EXPIRED';
   bool get trial => status == 'TRIAL';
