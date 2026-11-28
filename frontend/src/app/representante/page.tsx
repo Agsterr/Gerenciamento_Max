@@ -84,6 +84,13 @@ function Dashboard() {
   })();
   const materials = [
     {
+      key: "tutorial",
+      title: "Tutorial do app (para o salão aprender a usar)",
+      text: "Passo a passo com fotos: criar o salão, cadastrar serviços, mandar o link para as clientes, usar a agenda e ver o financeiro. Mande depois que o salão criar a conta.",
+      url: `${base}/aprenda`,
+      msg: `Aqui está o passo a passo para usar o Salão Max no seu salão: ${base}/aprenda`,
+    },
+    {
       key: "apresentacao",
       title: "Apresentação do Salão Max (para donos de salão)",
       text: "Explica como o aplicativo funciona, a versão web e o app, os preços e o teste grátis. O botão de assinar já leva o seu código.",
@@ -140,8 +147,55 @@ function Dashboard() {
     }
   }
 
+  const steps: [string, React.ReactNode][] = [
+    [
+      "Cadastre sua chave Pix",
+      <>Lá embaixo, em <b>Como você recebe</b>. É para essa chave que vai o seu dinheiro.</>,
+    ],
+    [
+      "Mande o seu link para donos de salão",
+      <>
+        Use o <b>link de indicação</b> (abre uma apresentação no navegador) ou o <b>link do app na Play Store</b>. Os dois já levam o seu
+        código <b>{d.code}</b>: não precisa fazer mais nada.
+      </>,
+    ],
+    [
+      "Ajude o salão a começar",
+      <>
+        O salão testa grátis, sem cartão. Mande o <b>tutorial do app</b> (em Materiais para enviar) e, se puder, mostre o app no seu
+        celular.
+      </>,
+    ],
+    [
+      `Ganhe ${formatCents(d.commissionCents)} todo mês`,
+      <>
+        Quando o salão assinar, pelo site ou pela Play, você ganha {formatCents(d.commissionCents)} em cada mês que ele pagar. O valor
+        libera {d.holdDays} dias depois do pagamento e cai no seu Pix.
+      </>,
+    ],
+  ];
+
   return (
     <>
+      <Card>
+        <h2 className="text-xl font-extrabold text-brand-ink">Como ganhar {formatCents(d.commissionCents)} por mês com cada salão</h2>
+        <ol className="mt-4 space-y-4">
+          {steps.map(([title, body], i) => (
+            <li key={title} className="flex gap-3">
+              <span className="bg-brand flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-extrabold text-white">{i + 1}</span>
+              <div className="min-w-0">
+                <p className="font-extrabold text-brand-ink">{title}</p>
+                <p className="text-[15px] leading-snug text-zinc-600">{body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <b>Importante:</b> só conta o salão que criar a conta pelo seu link ou digitar o seu código no cadastro. Se o salão parar de pagar,
+          a comissão daquele salão para também.
+        </p>
+      </Card>
+
       <Card className="bg-night !text-white">
         <p className="text-sm font-semibold opacity-80">Seu link de indicação</p>
         <p className="mt-1 break-all text-lg font-extrabold">{d.link}</p>

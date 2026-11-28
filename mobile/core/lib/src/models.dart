@@ -875,6 +875,7 @@ class PlanInfo {
     this.billingAvailable = false,
     this.playProductId = '',
     this.managedByPlay = false,
+    this.managedByWeb = false,
   });
 
   factory PlanInfo.fromJson(Map<String, dynamic> j) {
@@ -892,6 +893,7 @@ class PlanInfo {
       billingAvailable: j['billingAvailable'] as bool? ?? false,
       playProductId: j['playProductId'] as String? ?? '',
       managedByPlay: j['managedByPlay'] as bool? ?? false,
+      managedByWeb: j['managedByWeb'] as bool? ?? false,
     );
   }
 
@@ -918,6 +920,16 @@ class PlanInfo {
 
   /// A assinatura é cobrada e cancelada pela Google Play.
   final bool managedByPlay;
+
+  /// A assinatura é cobrada fora da loja (pelo site, no Asaas).
+  final bool managedByWeb;
+
+  /// Plano pago e em dia que não é da Google Play (site ou liberado pela plataforma):
+  /// o app da loja não oferece assinar de novo, para ninguém pagar duas vezes.
+  bool get activeOutsideStore => status == 'ACTIVE' && paid && !managedByPlay;
+
+  /// Pode assinar pela loja agora.
+  bool get canSubscribeInStore => billingAvailable && !activeOutsideStore;
 
   bool get expired => status == 'EXPIRED';
   bool get trial => status == 'TRIAL';

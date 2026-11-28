@@ -124,7 +124,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final text = Theme.of(context).textTheme;
     final user = _session.user;
 
-    Widget tile(IconData icon, String title, VoidCallback onTap, {Color? color, String? subtitle, Widget? trailing}) => ListTile(
+    Widget tile(IconData icon, String title, VoidCallback? onTap, {Color? color, String? subtitle, Widget? trailing}) => ListTile(
           leading: Container(
             width: 40,
             height: 40,
@@ -267,11 +267,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tile(Icons.local_offer_outlined, 'Pacotes e promoções', () => _open(PromotionsScreen(session: _session))),
                 ]),
               ),
-              if (_plan != null && (_plan!.billingAvailable || _plan!.managedByPlay)) ...[
+              if (_plan != null && (_plan!.billingAvailable || _plan!.managedByPlay || _plan!.activeOutsideStore)) ...[
                 const SectionTitle('Assinatura'),
                 SoftCard(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: _plan!.managedByPlay
+                  // já paga fora da loja: só mostra que está em dia (nada de assinar de novo pela Play)
+                  child: _plan!.activeOutsideStore
+                      ? tile(
+                          Icons.verified_outlined,
+                          'Plano completo ativo',
+                          null,
+                          trailing: const SizedBox.shrink(),
+                          subtitle: _plan!.daysLeft == null
+                              ? 'Sem limites de profissionais, serviços e clientes'
+                              : _plan!.daysLeft == 1 ? 'Falta 1 dia para a próxima renovação' : 'Faltam ${_plan!.daysLeft} dias para a próxima renovação',
+                        )
+                      : _plan!.managedByPlay
                       ? tile(Icons.manage_accounts_outlined, 'Gerenciar assinatura na Google Play',
                           () => openUrl(Uri.parse('https://play.google.com/store/account/subscriptions')))
                       : tile(Icons.workspace_premium_outlined, 'Assinar o plano completo', () async {

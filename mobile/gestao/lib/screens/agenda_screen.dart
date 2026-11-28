@@ -368,7 +368,7 @@ class _AgendaScreenState extends State<AgendaScreen> with ApiRefresh {
             ),
             if (_plan != null && (_plan!.status != 'ACTIVE' || _plan!.endingSoon)) PlanBanner(
               _plan!,
-              onSubscribe: widget.session.user.isOwner && AppConfig.storeBuild && _plan!.billingAvailable
+              onSubscribe: widget.session.user.isOwner && AppConfig.storeBuild && _plan!.canSubscribeInStore
                   ? () async {
                       final ok = await Navigator.push<bool>(context,
                           MaterialPageRoute(builder: (_) => SubscribeScreen(session: widget.session, plan: _plan!)));
@@ -669,6 +669,8 @@ class PlanBanner extends StatelessWidget {
             ending
                 ? (plan.managedByPlay
                     ? 'Se a assinatura da Google Play renovar, o plano continua sozinho. Se você cancelou, ele termina nessa data.'
+                    : plan.managedByWeb
+                    ? 'Se a sua assinatura renovar, o plano continua sozinho. Se você cancelou, ele termina nessa data.'
                     : 'Renove para não perder o acesso: depois da data você só consulta os dados.')
                 : expired
                 ? 'Você ainda vê seus dados, mas não pode criar nem alterar nada, e o agendamento online está pausado.'
