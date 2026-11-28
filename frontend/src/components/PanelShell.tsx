@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PlanBanner } from "@/components/PlanBanner";
 import { InstallAppLink } from "@/components/InstallApp";
+import { UserMenu } from "@/components/AppBar";
 import { useAuth } from "@/lib/auth";
 import type { SalonInvite, ShopCatalog } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -61,15 +62,24 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
           </Link>
           <div className="flex items-center gap-2 md:mt-3">
             <NotificationBell />
-            <button
-              onClick={() => {
+            <UserMenu
+              name={user.name}
+              email={user.email}
+              subtitle={user.role === "OWNER" ? "Dono do salão" : "Equipe"}
+              menuClass="right-0 md:left-0 md:right-auto"
+              links={
+                user.role === "OWNER"
+                  ? [
+                      { label: "Meu plano", href: "/painel/assinatura", icon: "sparkles" },
+                      { label: "Configurações", href: "/painel/configuracoes", icon: "user" },
+                    ]
+                  : []
+              }
+              onSignOut={() => {
                 signOut();
                 router.push("/login");
               }}
-              className="text-sm text-zinc-500 hover:text-brand-rose md:hidden"
-            >
-              Sair
-            </button>
+            />
           </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:px-3">
@@ -90,16 +100,6 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="hidden px-4 py-4 text-sm md:absolute md:bottom-0 md:block">
           <InstallAppLink app="gestao" className="mb-3 block font-bold text-brand-rose hover:underline" />
-          <p className="font-medium text-zinc-800">{user.name}</p>
-          <button
-            onClick={() => {
-              signOut();
-              router.push("/login");
-            }}
-            className="text-zinc-500 hover:text-brand-rose"
-          >
-            Sair
-          </button>
         </div>
       </aside>
       <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">

@@ -146,3 +146,9 @@ export function parseCents(text: string): number {
   const n = Number(text.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
   return Number.isFinite(n) ? Math.round(n * 100) : 0;
 }
+
+/** Categorias fixas da loja (as mesmas do servidor, ShopCategories.DEFAULTS). O representante pode criar outras. */
+export const SHOP_CATEGORIES = {
+  PRODUCT: ["Cabelo", "Coloração", "Tratamento capilar", "Finalização", "Unhas", "Maquiagem", "Sobrancelha e cílios", "Barba", "Estética e pele", "Descartáveis", "Acessórios"],
+  EQUIPMENT: ["Secadores", "Chapinhas e babyliss", "Máquinas de corte", "Mobiliário", "Outros equipamentos"],
+} as const;

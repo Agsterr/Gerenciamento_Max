@@ -1,53 +1,23 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, Select, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
-import { formatCents, formatDate, formatDateTime, parseCents, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
+import { formatCents, formatDate, formatDateTime, parseCents, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
 import type { ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 /** Loja do representante: produtos e equipamentos que ele oferece aos salões indicados e os pedidos deles. */
 export default function RepShopPage() {
-  const { user, ready, signOut } = useAuth();
-  const router = useRouter();
   const [tab, setTab] = useState<"orders" | "products">("orders");
 
-  useEffect(() => {
-    if (ready && !user) router.replace("/login");
-    else if (ready && user && user.role !== "REPRESENTATIVE") router.replace("/painel");
-  }, [ready, user, router]);
-
-  if (!user || user.role !== "REPRESENTATIVE") return <p className="p-8 text-center text-zinc-500">Carregando...</p>;
-
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/representante" className="flex items-center gap-2 text-lg font-extrabold">
-            <span className="text-brand">Salão Max</span>
-            <span className="text-sm font-bold text-brand-muted">Representante</span>
-          </Link>
-          <div className="flex items-center gap-3 text-sm">
-            <Link href="/representante" className="font-bold text-brand-muted hover:text-brand-rose">Painel</Link>
-            <button
-              onClick={() => {
-                signOut();
-                router.push("/login");
-              }}
-              className="text-zinc-500 hover:text-brand-rose"
-            >
-              Sair
-            </button>
-          </div>
+    <>
+        <div>
+          <h1 className="text-2xl font-extrabold text-brand-ink">Loja</h1>
+          <p className="mt-1 text-zinc-600">Seus produtos e os pedidos dos salões que você indicou.</p>
         </div>
-      </header>
-      <main className="mx-auto w-full max-w-4xl space-y-5 p-4 md:p-8">
-        <h1 className="text-2xl font-extrabold text-brand-ink">Minha loja</h1>
         <PlanCard />
         <div className="flex gap-2">
           {(
@@ -66,8 +36,7 @@ export default function RepShopPage() {
           ))}
         </div>
         {tab === "orders" ? <Orders /> : <Products />}
-      </main>
-    </div>
+    </>
   );
 }
 
@@ -381,12 +350,12 @@ function Products() {
           </Card>
         ))}
       </div>
-      {editing && <ProductModal product={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); reload(); }} />}
+      {editing && <ProductModal product={editing === "new" ? undefined : editing} used={[...new Set((products ?? []).map((p) => p.category).filter((c): c is string => !!c))]} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); reload(); }} />}
     </>
   );
 }
 
-function ProductModal({ product, onClose, onSaved }: { product?: ShopProduct; onClose: () => void; onSaved: () => void }) {
+function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProduct; used: string[]; onClose: () => void; onSaved: () => void }) {
   const money = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
   const [f, setF] = useState(
     product
@@ -435,8 +404,8 @@ function ProductModal({ product, onClose, onSaved }: { product?: ShopProduct; on
             <option value="PRODUCT">Produto</option>
             <option value="EQUIPMENT">Equipamento (chapinha, secador...)</option>
           </Select>
-          <Field label="Categoria" value={f.category} onChange={(e) => set("category", e.target.value)} placeholder="Ex.: Cabelo, Unhas" />
         </div>
+        <CategoryPicker kind={f.kind} used={used} value={f.category} onChange={(v) => set("category", v)} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Seu valor (R$)" inputMode="decimal" value={f.cost} onChange={(e) => set("cost", e.target.value)} required />
           <Field label="Preço sugerido de venda (R$)" inputMode="decimal" value={f.suggested} onChange={(e) => set("suggested", e.target.value)} required />
@@ -454,10 +423,7 @@ function ProductModal({ product, onClose, onSaved }: { product?: ShopProduct; on
             onChange={(e) => set("description", e.target.value)}
           />
         </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-semibold text-brand-ink">Foto</span>
-          <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0])} />
-        </label>
+        <PhotoPicker current={product?.thumbUrl ?? product?.imageUrl ?? null} file={file} onChange={setFile} />
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} /> Aparece na loja dos salões
         </label>
@@ -561,6 +527,113 @@ function PlanCard() {
         <p className="mt-2 font-semibold">O pagamento pelo site ainda não está disponível. Fale com o suporte.</p>
       )}
       <ErrorMessage message={msg} />
+    </div>
+  );
+}
+
+const NEW_CATEGORY = "__nova__";
+
+/** Escolher a categoria numa lista (fixas + as que o representante já criou); "Criar nova" abre um campo de texto. */
+function CategoryPicker({ kind, used, value, onChange }: { kind: string; used: string[]; value: string; onChange: (v: string) => void }) {
+  const fixed: readonly string[] = kind === "EQUIPMENT" ? SHOP_CATEGORIES.EQUIPMENT : SHOP_CATEGORIES.PRODUCT;
+  const all = [...SHOP_CATEGORIES.PRODUCT, ...SHOP_CATEGORIES.EQUIPMENT] as string[];
+  const mine = used.filter((c) => !all.includes(c)).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const known = value === "" || all.includes(value) || mine.includes(value);
+  const [creating, setCreating] = useState(!known);
+  const others = all.filter((c) => !fixed.includes(c) && c === value); // categoria do outro tipo já escolhida
+
+  return (
+    <div className="space-y-2">
+      <Select
+        label="Categoria"
+        value={creating ? NEW_CATEGORY : value}
+        onChange={(e) => {
+          if (e.target.value === NEW_CATEGORY) {
+            setCreating(true);
+            onChange("");
+          } else {
+            setCreating(false);
+            onChange(e.target.value);
+          }
+        }}
+      >
+        <option value="">Sem categoria</option>
+        <optgroup label="Categorias">
+          {[...fixed, ...others].map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </optgroup>
+        {mine.length > 0 && (
+          <optgroup label="Criadas por você">
+            {mine.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        <option value={NEW_CATEGORY}>+ Criar nova categoria</option>
+      </Select>
+      {creating && (
+        <Field
+          label="Nome da nova categoria"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Ex.: Kits promocionais"
+          maxLength={60}
+          autoFocus
+          required
+        />
+      )}
+    </div>
+  );
+}
+
+/** Foto do produto: mostra a atual (ou a escolhida) e dá dois botões grandes, tirar foto com a câmera ou escolher da galeria. */
+function PhotoPicker({ current, file, onChange }: { current: string | null; file?: File; onChange: (f?: File) => void }) {
+  const [preview, setPreview] = useState<string>();
+  useEffect(() => {
+    if (!file) {
+      setPreview(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  const shown = preview ?? current;
+  const pick = (capture: boolean) => (
+    <label className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ${capture ? "bg-brand text-white shadow-glow" : "bg-white text-brand-ink ring-1 ring-[#F1E3EB]"}`}>
+      {capture ? "Tirar foto" : "Escolher da galeria"}
+      <input
+        type="file"
+        accept="image/*"
+        {...(capture ? { capture: "environment" as const } : {})}
+        className="hidden"
+        onChange={(e) => onChange(e.target.files?.[0] ?? undefined)}
+      />
+    </label>
+  );
+
+  return (
+    <div className="text-sm">
+      <span className="mb-1 block font-semibold text-brand-ink">Foto</span>
+      <div className="flex items-center gap-3 rounded-2xl border border-dashed border-[#F1E3EB] bg-[#FFF7FA] p-3">
+        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-[#F1E3EB]">
+          {shown ? <img src={shown} alt="Foto do produto" className="h-full w-full object-cover" /> : <span className="px-1 text-center text-xs text-zinc-400">Sem foto</span>}
+        </div>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {pick(true)}
+            {pick(false)}
+          </div>
+          <p className="text-xs text-zinc-500">
+            {file ? <>Foto nova escolhida. {" "}<button type="button" className="font-bold text-brand-rose" onClick={() => onChange(undefined)}>Desfazer</button></> : "Fica salva ao tocar em Salvar."}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

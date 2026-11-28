@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AppBar, UserMenu } from "@/components/AppBar";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, PageHeader, PasswordField, Select } from "@/components/ui";
 import { api, appDownloadUrl, credStore } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -23,43 +24,21 @@ export default function PlatformPage() {
   if (user?.role !== "PLATFORM_ADMIN") return <PlatformLogin loggedAsSalon={!!user} />;
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <Link href="/plataforma" className="flex items-center gap-2 text-lg font-extrabold">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon-gestao.png" alt="" className="h-8 w-8 rounded-lg" />
-            <span className="text-brand">Salão Max</span>
-            <span className="text-sm font-bold text-brand-muted">Plataforma</span>
-          </Link>
-          <nav className="flex gap-1">
-            {(
-              [
-                ["salons", "Salões"],
-                ["reps", "Representantes"],
-                ["trial", "Teste grátis"],
-                ["apps", "Apps"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                onClick={() => setTab(id)}
-                className={`rounded-xl px-3 py-2 text-sm font-bold ${
-                  tab === id ? "bg-brand text-white shadow-glow" : "text-brand-muted hover:bg-[#FFF1F6]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div className="flex items-center gap-3 text-sm">
-            <span className="hidden text-zinc-600 sm:inline">{user.email}</span>
-            <button onClick={signOut} className="text-zinc-500 hover:text-brand-rose">
-              Sair
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#FFF7FA]">
+      <AppBar
+        area="Plataforma"
+        homeHref="/plataforma"
+        maxWidth="max-w-6xl"
+        items={(
+          [
+            ["salons", "Salões", "scissors"],
+            ["reps", "Representantes", "users"],
+            ["trial", "Teste grátis", "clock"],
+            ["apps", "Apps", "phone"],
+          ] as const
+        ).map(([id, label, icon]) => ({ id, label, icon, active: tab === id, onClick: () => setTab(id) }))}
+        account={<UserMenu name={user.name} email={user.email} subtitle="Administrador" onSignOut={signOut} />}
+      />
       <main className="mx-auto w-full max-w-6xl p-4 md:p-8">{tab === "salons" ? <SalonsTab /> : tab === "reps" ? <RepresentativesTab /> : tab === "trial" ? <TrialTab /> : <AppsTab />}</main>
     </div>
   );

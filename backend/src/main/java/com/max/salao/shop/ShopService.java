@@ -137,7 +137,8 @@ public class ShopService {
         if (r.promoCents() != null && r.promoCents() >= r.costCents()) {
             throw new BusinessException("O valor da promoção tem de ser menor que o valor normal");
         }
-        String category = blank(r.category());
+        String category = ShopCategories.canonical(r.category(), jdbc.queryForList(
+                "select distinct category from shop_product where representative_id = ? and category is not null", String.class, repId));
         Integer promo = r.promoCents();
         LocalDate promoUntil = promo == null ? null : r.promoUntil();
         if (id == null) {
