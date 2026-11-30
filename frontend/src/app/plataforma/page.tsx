@@ -7,7 +7,7 @@ import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, PageHeader, Pas
 import { api, appDownloadUrl, credStore } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { addDays, formatCents, formatDate, formatDateTime, formatLastSeen, isoDate } from "@/lib/format";
-import type { AppRelease, MobileApp, PlatformRepresentative, PlatformSalon, PlatformUser, TrialTerms, User } from "@/lib/types";
+import type { AppRelease, MobileApp, PlatformRepresentative, PlatformSalon, PlatformUser, ShopPlan, TrialTerms, User } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 const APPS: { id: MobileApp; label: string }[] = [
@@ -571,6 +571,8 @@ function BlockModal({ target, onClose, onDone }: { target: BlockTarget | null; o
 
 function RepresentativesTab() {
   const { data: reps, error, reload } = useApi<PlatformRepresentative[]>("/api/platform/representatives");
+  const { data: shops, reload: reloadShops } = useApi<Record<string, AdminShopPlan>>("/api/platform/representatives/shop");
+  const [shopFor, setShopFor] = useState<PlatformRepresentative | null>(null);
   const [blockTarget, setBlockTarget] = useState<BlockTarget | null>(null);
   const [action, setAction] = useState<AdminAction | null>(null);
   const [message, setMessage] = useState<string>();
@@ -623,6 +625,7 @@ function RepresentativesTab() {
                     {r.email} · código <b>{r.code}</b>
                   </p>
                   <p className="text-sm text-zinc-600">Pix: {r.pixKey ?? "não informado"}</p>
+                  <ShopBadge plan={shops?.[String(r.id)]} />
                   <LastSeen at={r.lastSeenAt} />
                   <p className="text-sm text-zinc-600">
                     {r.salons} salão(ões) indicado(s) · {r.payingSalons} pagando · {r.totals.paidMonths} mensalidade(s) contadas
@@ -650,6 +653,9 @@ function RepresentativesTab() {
                     Bloquear
                   </Button>
                 )}
+                <Button size="sm" variant="secondary" onClick={() => setShopFor(r)}>
+                  Loja
+                </Button>
                 <Button size="sm" variant="secondary" onClick={() => setAction({ kind: "editUser", id: r.userId, name: r.name, email: r.email })}>
                   Editar
                 </Button>
@@ -684,7 +690,122 @@ function RepresentativesTab() {
           reload();
         }}
       />
+      <ShopAccessModal
+        rep={shopFor}
+        plan={shopFor ? shops?.[String(shopFor.id)] : undefined}
+        onClose={() => setShopFor(null)}
+        onDone={() => {
+          setShopFor(null);
+          reloadShops();
+        }}
+      />
     </>
+  );
+}
+
+type AdminShopPlan = Omit<ShopPlan, "status"> & { status: ShopPlan["status"] | "NOT_STARTED" };
+
+/** Situação da loja do representante em uma linha. */
+function ShopBadge({ plan }: { plan?: AdminShopPlan }) {
+  if (!plan) return null;
+  const [text, cls] =
+    plan.status === "ACTIVE"
+      ? [`Loja liberada até ${plan.paidUntil ? formatDate(plan.paidUntil) : "—"}${plan.hasSubscription ? " (Asaas)" : ""}`, "bg-emerald-100 text-emerald-800"]
+      : plan.status === "TRIAL"
+        ? [`Loja em teste até ${plan.trialEndsAt ? formatDate(plan.trialEndsAt) : "—"}`, "bg-amber-100 text-amber-900"]
+        : plan.status === "NOT_STARTED"
+          ? ["Loja: ainda não abriu", "bg-zinc-100 text-zinc-600"]
+          : ["Loja vencida (travada)", "bg-rose-100 text-rose-800"];
+  return <Badge className={`mt-1 ${cls}`}>{text}</Badge>;
+}
+
+/** Liberação manual da loja do representante: até uma data, teste até uma data, ou tirar a liberação. */
+function ShopAccessModal({
+  rep,
+  plan,
+  onClose,
+  onDone,
+}: {
+  rep: PlatformRepresentative | null;
+  plan?: AdminShopPlan;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [mode, setMode] = useState<"PAID" | "TRIAL" | "NONE">("PAID");
+  const [until, setUntil] = useState(addDays(isoDate(), 30));
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setMode("PAID");
+    setUntil(addDays(isoDate(), 30));
+    setError(undefined);
+  }, [rep]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rep) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api.post(`/api/platform/representatives/${rep.id}/shop`, mode === "NONE" ? { mode } : { mode, until });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={rep ? `Loja de ${rep.name}` : ""} open={!!rep} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <ShopBadge plan={plan} />
+        <p className="text-sm text-zinc-600">
+          Use para cortesia, testes ou enquanto o pagamento pelo Asaas não está ligado. Não cancela nem cria cobrança no Asaas.
+        </p>
+        <div className="space-y-2">
+          {(
+            [
+              ["PAID", "Liberar a loja até uma data"],
+              ["TRIAL", "Dar teste grátis até uma data"],
+              ["NONE", "Tirar a liberação (trava a loja agora)"],
+            ] as const
+          ).map(([k, label]) => (
+            <label key={k} className="flex items-center gap-2 text-sm font-semibold">
+              <input type="radio" name="mode" checked={mode === k} onChange={() => setMode(k)} className="h-4 w-4 accent-brand-rose" />
+              {label}
+            </label>
+          ))}
+        </div>
+        {mode !== "NONE" && (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {[7, 30, 90, 365].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setUntil(addDays(isoDate(), d))}
+                  className="rounded-lg bg-white px-2.5 py-1 text-sm font-bold text-brand-ink ring-1 ring-[#F1E3EB] hover:bg-[#FFF1F6]"
+                >
+                  +{d} dias
+                </button>
+              ))}
+            </div>
+            <Field label="Até" type="date" value={until} onChange={(e) => setUntil(e.target.value)} required />
+          </>
+        )}
+        <ErrorMessage message={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button variant={mode === "NONE" ? "danger" : "primary"} disabled={busy}>
+            {busy ? "Salvando..." : "Salvar"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

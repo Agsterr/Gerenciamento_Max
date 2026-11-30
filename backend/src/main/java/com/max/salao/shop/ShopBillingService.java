@@ -82,6 +82,61 @@ public class ShopBillingService {
         return new Plan(status, trialEnds, paidUntil, days, props.priceCents(), asaas.configured(), sub != null);
     }
 
+    /** Situação da loja para o painel da plataforma, sem começar o teste (NOT_STARTED = nunca abriu a loja). */
+    @Transactional(readOnly = true)
+    public Plan adminView(long repId) {
+        Timestamp trial = jdbc.queryForObject("select shop_trial_ends from representative where id = ?", Timestamp.class, repId);
+        Plan p = view(repId, trial == null ? null : trial.toLocalDateTime());
+        if (trial == null && "EXPIRED".equals(p.status())) {
+            return new Plan("NOT_STARTED", null, p.paidUntil(), null, p.priceCents(), p.billingAvailable(), p.hasSubscription());
+        }
+        return p;
+    }
+
+    /** Todas as lojas (painel da plataforma): id do representante → situação. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, Plan> adminAll() {
+        java.util.Map<Long, Plan> out = new java.util.LinkedHashMap<>();
+        for (Long id : jdbc.queryForList("select id from representative order by id", Long.class)) {
+            out.put(id, adminView(id));
+        }
+        return out;
+    }
+
+    /**
+     * Liberação manual pela plataforma (cortesia, testes ou enquanto o Asaas não está ligado):
+     * PAID = liberada até {@code until}; TRIAL = teste até {@code until}; NONE = tira a liberação e encerra o teste agora.
+     * Não mexe na assinatura do Asaas, se houver.
+     */
+    @Transactional
+    public Plan adminSet(long repId, String mode, LocalDate until) {
+        Integer exists = jdbc.queryForObject("select count(*) from representative where id = ?", Integer.class, repId);
+        if (exists == null || exists == 0) {
+            throw new com.max.salao.shared.NotFoundException("Representante não encontrado");
+        }
+        LocalDate today = LocalDate.now(clock);
+        switch (mode == null ? "" : mode) {
+            case "PAID" -> {
+                if (until == null || until.isBefore(today)) {
+                    throw new BusinessException("Escolha uma data de hoje em diante");
+                }
+                jdbc.update("update representative set shop_paid_until = ? where id = ?", Date.valueOf(until), repId);
+            }
+            case "TRIAL" -> {
+                if (until == null || until.isBefore(today)) {
+                    throw new BusinessException("Escolha uma data de hoje em diante");
+                }
+                jdbc.update("update representative set shop_trial_ends = ?, shop_paid_until = null where id = ?",
+                        Timestamp.valueOf(until.atTime(23, 59)), repId);
+            }
+            case "NONE" -> jdbc.update("update representative set shop_paid_until = null, shop_trial_ends = ? where id = ?",
+                    Timestamp.valueOf(LocalDateTime.now(clock)), repId);
+            default -> throw new BusinessException("Escolha liberar, teste ou tirar a liberação");
+        }
+        log.info("Loja do representante {} ajustada pela plataforma: {} até {}", repId, mode, until);
+        return adminView(repId);
+    }
+
     /** A loja está liberada (teste ou assinatura em dia)? Não inicia o teste. */
     @Transactional(readOnly = true)
     public boolean active(long repId) {

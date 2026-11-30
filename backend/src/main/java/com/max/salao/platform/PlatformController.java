@@ -38,8 +38,11 @@ public class PlatformController {
     private final PlatformSettings settings;
     private final com.max.salao.referral.ReferralService referrals;
 
+    private final com.max.salao.shop.ShopBillingService shopBilling;
+
     public PlatformController(PlatformService service, AppReleaseService releases, PlatformSettings settings,
-                              com.max.salao.referral.ReferralService referrals) {
+                              com.max.salao.referral.ReferralService referrals, com.max.salao.shop.ShopBillingService shopBilling) {
+        this.shopBilling = shopBilling;
         this.referrals = referrals;
         this.service = service;
         this.releases = releases;
@@ -117,6 +120,21 @@ public class PlatformController {
     @GetMapping("/representatives")
     public List<com.max.salao.referral.ReferralService.RepresentativeSummary> representatives() {
         return referrals.listForAdmin();
+    }
+
+    /** Situação da loja de cada representante (id do representante → plano da loja). */
+    @GetMapping("/representatives/shop")
+    public java.util.Map<Long, com.max.salao.shop.ShopBillingService.Plan> shopPlans() {
+        return shopBilling.adminAll();
+    }
+
+    /** {@code mode}: PAID (liberada até), TRIAL (teste até) ou NONE (tira a liberação). */
+    public record ShopAccessRequest(String mode, java.time.LocalDate until) {
+    }
+
+    @PostMapping("/representatives/{id}/shop")
+    public com.max.salao.shop.ShopBillingService.Plan setShop(@PathVariable Long id, @RequestBody ShopAccessRequest req) {
+        return shopBilling.adminSet(id, req.mode(), req.until());
     }
 
     /** Repassa (marca como pagas) as comissões disponíveis do representante; o Pix é feito por fora. */

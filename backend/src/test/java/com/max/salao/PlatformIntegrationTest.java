@@ -481,6 +481,36 @@ class PlatformIntegrationTest {
                 status().isUnprocessableEntity());
     }
 
+    @Test
+    void adminReleasesOrBlocksTheRepresentativeShop() throws Exception {
+        String admin = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+        String email = "loja-" + UUID.randomUUID() + "@teste.com";
+        String rep = call(null, post("/api/auth/register-representative"), Map.of("name", "Rita Loja", "email", email, "password", "123456"),
+                status().isCreated()).get("token").asText();
+        long repId = jdbc.queryForObject("select r.id from representative r join app_user u on u.id = r.user_id where u.email = ?", Long.class, email);
+        String path = "/api/platform/representatives/" + repId + "/shop";
+        Map<String, Object> product = Map.of("name", "Shampoo", "costCents", 100, "suggestedCents", 200, "active", true);
+
+        assertThat(call(admin, get("/api/platform/representatives/shop"), null, status().isOk()).get(String.valueOf(repId))
+                .get("status").asText()).isEqualTo("NOT_STARTED");
+
+        // liberada até uma data: a loja funciona mesmo sem o Asaas
+        JsonNode paid = call(admin, post(path), Map.of("mode", "PAID", "until", java.time.LocalDate.now().plusDays(30).toString()), status().isOk());
+        assertThat(paid.get("status").asText()).isEqualTo("ACTIVE");
+        call(rep, post("/api/representative/shop/products"), product, status().isCreated());
+
+        // tirar a liberação trava a loja; dar teste até uma data libera de novo
+        assertThat(call(admin, post(path), Map.of("mode", "NONE"), status().isOk()).get("status").asText()).isEqualTo("EXPIRED");
+        call(rep, post("/api/representative/shop/products"), product, status().isUnprocessableEntity());
+        assertThat(call(admin, post(path), Map.of("mode", "TRIAL", "until", java.time.LocalDate.now().plusDays(5).toString()), status().isOk())
+                .get("status").asText()).isEqualTo("TRIAL");
+        call(rep, post("/api/representative/shop/products"), product, status().isCreated());
+
+        // validações e só o administrador
+        call(admin, post(path), Map.of("mode", "PAID", "until", java.time.LocalDate.now().minusDays(1).toString()), status().isUnprocessableEntity());
+        call(rep, post(path), Map.of("mode", "PAID", "until", java.time.LocalDate.now().plusDays(30).toString()), status().isForbidden());
+    }
+
     private record Salon(long id, String slug, String token) {
     }
 
