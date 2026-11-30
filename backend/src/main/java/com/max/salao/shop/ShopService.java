@@ -62,7 +62,11 @@ public class ShopService {
                                String neighborhood, String city, String note) {
     }
 
-    public record ItemView(Long productId, String name, int quantity, int unitCents, int suggestedCents) {
+    public record ItemView(Long productId, String name, int quantity, int unitCents, int suggestedCents,
+                           /* id da linha e desconto por unidade dado pelo representante */ Long id, int discountCents) {
+        public ItemView(Long productId, String name, int quantity, int unitCents, int suggestedCents) {
+            this(productId, name, quantity, unitCents, suggestedCents, null, 0);
+        }
     }
 
     public record PaymentView(Long id, int amountCents, String method, String note, LocalDateTime createdAt) {
@@ -83,7 +87,9 @@ public class ShopService {
                             /* prazo de pagamento definido pelo representante (nulo = sem prazo) */
                             LocalDate dueDate,
                             /* entrega prevista (dos prazos dos produtos ou do representante; nulo = a combinar) */
-                            LocalDate deliveryDate) {
+                            LocalDate deliveryDate,
+                            /* desconto total dado no pedido (itens + pedido), em centavos */
+                            long discountCents) {
     }
 
     public record Delivery(String neighborhood, String city, int orders, long totalCents) {
@@ -317,6 +323,119 @@ public class ShopService {
         LocalDate when = date != null ? date : days != null ? LocalDate.now(clock).plusDays(days) : null;
         jdbc.update("update shop_order set delivery_date = ?, updated_at = ? where id = ?", when == null ? null : Date.valueOf(when), now(), orderId);
         return ownOrder(repId, orderId);
+    }
+
+    public record ItemDiscount(Long itemId, int unitDiscountCents) {
+    }
+
+    /**
+     * Desconto do representante: por unidade em itens e/ou no total do pedido (substitui os descontos anteriores).
+     * O total novo não pode ficar abaixo do que já foi pago nem, em venda à cliente, abaixo da comissão do salão.
+     */
+    @Transactional
+    public OrderView setDiscount(long repId, long orderId, List<ItemDiscount> items, long orderDiscountCents) {
+        OrderView o = ownOrder(repId, orderId);
+        if ("CANCELED".equals(o.status()) || "DELIVERED".equals(o.status())) {
+            throw new BusinessException("O pedido já foi " + label(o.status()) + "; não dá para mudar o desconto");
+        }
+        Map<Long, Integer> perItem = new java.util.HashMap<>();
+        for (ItemDiscount d : items == null ? List.<ItemDiscount>of() : items) {
+            perItem.put(d.itemId(), Math.max(0, d.unitDiscountCents()));
+        }
+        long gross = 0, itemsDiscount = 0;
+        for (ItemView it : o.items()) {
+            int disc = perItem.getOrDefault(it.id(), 0);
+            if (disc > it.unitCents()) {
+                throw new BusinessException("O desconto de \"" + it.name() + "\" passa do preço da unidade");
+            }
+            gross += (long) it.unitCents() * it.quantity();
+            itemsDiscount += (long) disc * it.quantity();
+        }
+        if (orderDiscountCents < 0) {
+            throw new BusinessException("Desconto inválido");
+        }
+        long total = gross - itemsDiscount - orderDiscountCents;
+        if (total < 0) {
+            throw new BusinessException("O desconto passa do valor do pedido");
+        }
+        if ("CUSTOMER".equals(o.origin()) && total < o.commissionCents()) {
+            throw new BusinessException("Com esse desconto o pedido fica menor que a comissão do salão (" + money(o.commissionCents()) + ")");
+        }
+        long due = "CUSTOMER".equals(o.origin()) && "SALON".equals(o.delivery()) ? total - o.commissionCents() : total;
+        if (due < o.paidCents()) {
+            throw new BusinessException("Já foi pago " + money(o.paidCents()) + "; o desconto deixaria o pedido abaixo disso");
+        }
+        for (ItemView it : o.items()) {
+            jdbc.update("update shop_order_item set discount_cents = ? where id = ?", perItem.getOrDefault(it.id(), 0), it.id());
+        }
+        jdbc.update("update shop_order set discount_cents = ?, total_cents = ?, updated_at = ? where id = ?",
+                orderDiscountCents, total, now(), orderId);
+        return ownOrder(repId, orderId);
+    }
+
+    /** Salão atendido pelo representante, com a última compra (para não perder cliente). */
+    public record ShopCustomer(Long salonId, String salonName, String phone, LocalDateTime lastOrderAt, Long daysSince,
+                               int orders90, long total90Cents, long owedCents) {
+    }
+
+    /** Salões que compram (ou podem comprar) do representante: indicados por ele ou que aceitaram o convite. */
+    @Transactional(readOnly = true)
+    public List<Long> salonsOf(long repId) {
+        return jdbc.queryForList("select id from salon where referrer_id = ? union "
+                + "select salon_id from representative_invite where representative_id = ? and status in ('ACTIVE','WAITING')",
+                Long.class, repId, repId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ShopCustomer> customers(long repId) {
+        List<OrderView> all = orders("o.representative_id = ? and o.status <> 'CANCELED'", new Object[] {repId});
+        java.util.Set<Long> ids = new java.util.LinkedHashSet<>(salonsOf(repId));
+        all.forEach(o -> ids.add(o.salonId()));
+        LocalDateTime since = LocalDateTime.now(clock).minusDays(90);
+        List<ShopCustomer> out = new ArrayList<>();
+        for (Long sid : ids) {
+            List<OrderView> mine = all.stream().filter(o -> o.salonId().equals(sid) && "SALON".equals(o.origin())).toList();
+            LocalDateTime last = mine.stream().map(OrderView::createdAt).max(LocalDateTime::compareTo).orElse(null);
+            int n90 = (int) mine.stream().filter(o -> o.createdAt().isAfter(since)).count();
+            long t90 = mine.stream().filter(o -> o.createdAt().isAfter(since)).mapToLong(OrderView::totalCents).sum();
+            List<Map<String, Object>> salon = jdbc.queryForList("select name, phone from salon where id = ?", sid);
+            if (salon.isEmpty()) {
+                continue;
+            }
+            Long days = last == null ? null : java.time.temporal.ChronoUnit.DAYS.between(last.toLocalDate(), LocalDate.now(clock));
+            out.add(new ShopCustomer(sid, (String) salon.get(0).get("name"), (String) salon.get(0).get("phone"), last, days, n90, t90,
+                    salonDebtTo(repId, sid)));
+        }
+        // quem está há mais tempo sem comprar (ou nunca comprou) primeiro
+        out.sort(java.util.Comparator.comparing((ShopCustomer c) -> c.daysSince() == null ? Long.MAX_VALUE : c.daysSince()).reversed());
+        return out;
+    }
+
+    /** Produto em promoção do representante (para avisar os salões). */
+    @Transactional(readOnly = true)
+    public ProductView repProduct(long repId, long productId) {
+        return one(repId, productId);
+    }
+
+    /** Já avisou desse produto para esse público hoje? (evita mandar o mesmo aviso várias vezes) */
+    @Transactional(readOnly = true)
+    public boolean noticedToday(long productId, Long salonId, String audience) {
+        Integer n = jdbc.queryForObject("select count(*) from shop_promo_notice where product_id = ? and audience = ? "
+                + "and (salon_id = ? or (? is null and salon_id is null)) and created_at >= ?", Integer.class,
+                productId, audience, salonId, salonId, java.sql.Timestamp.valueOf(LocalDate.now(clock).atStartOfDay()));
+        return n != null && n > 0;
+    }
+
+    @Transactional
+    public void recordNotice(long productId, Long salonId, String audience) {
+        jdbc.update("insert into shop_promo_notice (product_id, salon_id, audience) values (?,?,?)", productId, salonId, audience);
+    }
+
+    /** Produto da vitrine deste salão (para a cabeleireira avisar as clientes). */
+    @Transactional(readOnly = true)
+    public PublicShopProduct showcaseProduct(long salonId, long productId) {
+        return publicShowcase(salonId).stream().filter(p -> p.id().equals(productId)).findFirst()
+                .orElseThrow(() -> new NotFoundException("Esse produto não está na sua vitrine"));
     }
 
     /** Pedido que o salão deve e vence em {@code date} (ou antes, se {@code orBefore}), ainda com saldo. */
@@ -1043,7 +1162,8 @@ public class ShopService {
         Map<Long, List<ItemView>> items = new LinkedHashMap<>();
         jdbc.query("select * from shop_order_item where order_id in (" + in + ") order by id", rs -> {
             items.computeIfAbsent(rs.getLong("order_id"), k -> new ArrayList<>()).add(new ItemView((Long) rs.getObject("product_id"),
-                    rs.getString("name"), rs.getInt("quantity"), rs.getInt("unit_cents"), rs.getInt("suggested_cents")));
+                    rs.getString("name"), rs.getInt("quantity"), rs.getInt("unit_cents"), rs.getInt("suggested_cents"),
+                    rs.getLong("id"), rs.getInt("discount_cents")));
         }, ids.toArray());
         Map<Long, List<PaymentView>> pays = new LinkedHashMap<>();
         jdbc.query("select * from shop_payment where order_id in (" + in + ") order by id", rs -> {
@@ -1070,7 +1190,9 @@ public class ShopService {
                     (String) r.get("note"), its, ps, ((Number) r.get("representative_id")).longValue(), firstName((String) r.get("vendor_name")),
                     delivery, (String) r.get("commission_method"), due,
                     r.get("due_date") == null ? null : ((java.sql.Date) r.get("due_date")).toLocalDate(),
-                    r.get("delivery_date") == null ? null : ((java.sql.Date) r.get("delivery_date")).toLocalDate()));
+                    r.get("delivery_date") == null ? null : ((java.sql.Date) r.get("delivery_date")).toLocalDate(),
+                    ((Number) r.get("discount_cents")).longValue()
+                            + its.stream().mapToLong(i -> (long) i.discountCents() * i.quantity()).sum()));
         }
         return out;
     }

@@ -88,6 +88,23 @@ class _ShopScreenState extends State<ShopScreen> {
     }).toList();
   }
 
+  /// Notificação para as clientes do salão (app do cliente) sobre um produto da vitrine.
+  Future<void> _announce(BuildContext context, ShopProduct p) async {
+    if (!await confirmDialog(context, 'Mandar uma notificação de "${p.name}" para as suas clientes que usam o app do Salão Max?',
+        confirm: 'Avisar')) {
+      return;
+    }
+    try {
+      final r = await _api.post('/api/shop/products/${p.id}/announce-customers') as Map<String, dynamic>;
+      final phones = (r['phones'] as num?)?.toInt() ?? 0;
+      if (context.mounted) {
+        showMessage(context, phones > 0 ? 'Aviso enviado para $phones celular(es).' : 'Pronto! Suas clientes com o app e avisos ligados vão receber.');
+      }
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
   Future<void> _act(Future<void> Function() fn) async {
     try {
       await fn();
@@ -187,6 +204,7 @@ class _ShopScreenState extends State<ShopScreen> {
                   onHide: () => _act(() async {
                     await _api.put('/api/shop/products/${p.id}/visible', {'visible': false});
                   }),
+                  onAnnounce: () => _announce(context, p),
                 ),
               if (_all.any((p) => p.hidden))
                 TextButton.icon(
@@ -365,8 +383,10 @@ class _ProductCard extends StatelessWidget {
     required this.onQty,
     required this.onShowcase,
     required this.onHide,
+    required this.onAnnounce,
   });
 
+  final VoidCallback onAnnounce;
   final ShopProduct product;
   final String? vendorName;
   final int qty;
@@ -442,6 +462,15 @@ class _ProductCard extends StatelessWidget {
                 title: const Text('Mostrar para minhas clientes'),
                 subtitle: const Text('Na sua página de agendamento. O pedido vai direto ao vendedor.'),
               ),
+              if (p.showcase && !p.hidden)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: onAnnounce,
+                    icon: const Icon(Icons.campaign_outlined),
+                    label: const Text('Avisar minhas clientes'),
+                  ),
+                ),
               Row(children: [
                 IconButton.filledTonal(onPressed: qty > 0 ? () => onQty(qty - 1) : null, icon: const Icon(Icons.remove_rounded), tooltip: 'Menos'),
                 SizedBox(width: 36, child: Text('$qty', textAlign: TextAlign.center, style: text.titleMedium)),

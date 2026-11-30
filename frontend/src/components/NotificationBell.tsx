@@ -74,7 +74,7 @@ export function NotificationBell() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={toggle} />
-          <div className="shadow-soft absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-[#F1E3EB] bg-white md:left-0 md:right-auto">
+          <div className="shadow-soft fixed inset-x-4 top-16 z-50 overflow-hidden rounded-2xl border border-[#F1E3EB] bg-white md:absolute md:inset-x-auto md:left-0 md:top-auto md:mt-2 md:w-[22rem]">
             <p className="border-b border-[#F1E3EB] px-4 py-3 font-extrabold">Notificações</p>
             <ul className="max-h-96 divide-y divide-[#F6EEF3] overflow-y-auto">
               {inbox?.items.length === 0 && <li className="px-4 py-6 text-center text-sm text-zinc-500">Nada por aqui ainda.</li>}

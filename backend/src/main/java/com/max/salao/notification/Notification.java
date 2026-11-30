@@ -16,7 +16,7 @@ import lombok.Setter;
 @Entity
 public class Notification extends TenantEntity {
 
-    public enum Type { BOOKED, CANCELED, RESCHEDULED, CONFIRMED, REMINDERS, STAFF_REMINDER, SHOP_DUE }
+    public enum Type { BOOKED, CANCELED, RESCHEDULED, CONFIRMED, REMINDERS, STAFF_REMINDER, SHOP_DUE, SHOP_PROMO }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

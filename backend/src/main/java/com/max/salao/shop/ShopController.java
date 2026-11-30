@@ -49,7 +49,10 @@ public class ShopController {
     private final ShopBillingService billing;
     private final AbuseLimiter abuse;
 
-    public ShopController(ShopService shop, ShopBillingService billing, AbuseLimiter abuse) {
+    private final ShopPromoService promos;
+
+    public ShopController(ShopService shop, ShopBillingService billing, AbuseLimiter abuse, ShopPromoService promos) {
+        this.promos = promos;
         this.shop = shop;
         this.billing = billing;
         this.abuse = abuse;
@@ -140,6 +143,28 @@ public class ShopController {
     @PutMapping("/api/representative/shop/orders/{id}/delivery")
     public ShopService.OrderView delivery(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id, @RequestBody DeliveryRequest req) {
         return shop.setDelivery(rep(jwt), id, req.delivery());
+    }
+
+    /** Desconto por unidade em itens e/ou no total do pedido (substitui os anteriores). */
+    public record DiscountRequest(List<ShopService.ItemDiscount> items, long orderDiscountCents) {
+    }
+
+    @PutMapping("/api/representative/shop/orders/{id}/discount")
+    public ShopService.OrderView discount(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id, @RequestBody DiscountRequest req) {
+        return shop.setDiscount(rep(jwt), id, req.items(), req.orderDiscountCents());
+    }
+
+    /** Salões atendidos com a última compra de cada um (quem está há mais tempo sem comprar primeiro). */
+    @GetMapping("/api/representative/shop/customers")
+    public List<ShopService.ShopCustomer> customers(@AuthenticationPrincipal Jwt jwt) {
+        return shop.customers(rep(jwt));
+    }
+
+    /** Avisa os salões (sino e celular) de um produto em promoção. */
+    @PostMapping("/api/representative/shop/products/{id}/announce")
+    public ShopPromoService.Sent announce(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        billing.requireActive(rep(jwt));
+        return promos.announceToSalons(rep(jwt), id);
     }
 
     /** Acertos com cada salão: quanto deve, comissões a repassar e a diferença. */
@@ -247,6 +272,12 @@ public class ShopController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void showcase(@PathVariable Long id, @RequestBody ShowcaseRequest req) {
         shop.setShowcase(TenantContext.get(), id, req.on());
+    }
+
+    /** A cabeleireira avisa as clientes dela (app do cliente) de um produto da vitrine. */
+    @PostMapping("/api/shop/products/{id}/announce-customers")
+    public ShopPromoService.Sent announceCustomers(@PathVariable Long id) {
+        return promos.announceToCustomers(TenantContext.get(), id);
     }
 
     /** Acerto do salão com cada vendedor. */

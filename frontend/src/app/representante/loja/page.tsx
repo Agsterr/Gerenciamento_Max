@@ -7,12 +7,12 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ShopReportView } from "@/components/ShopReportView";
 import { formatCents, formatDate, formatDateTime, parseCents, COMMISSION_METHOD, deliveryLabel, deliveryTerm, dueLabel, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
-import type { ShopAccount, ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
+import type { ShopAccount, ShopCustomer, ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 /** Loja do representante: produtos e equipamentos que ele oferece aos salões indicados e os pedidos deles. */
 export default function RepShopPage() {
-  const [tab, setTab] = useState<"orders" | "accounts" | "products" | "report">("orders");
+  const [tab, setTab] = useState<"orders" | "accounts" | "customers" | "products" | "report">("orders");
   useEffect(() => {
     // atalho do Início: /representante/loja?aba=acertos
     if (new URLSearchParams(window.location.search).get("aba") === "acertos") setTab("accounts");
@@ -30,6 +30,7 @@ export default function RepShopPage() {
             [
               ["orders", "Pedidos"],
               ["accounts", "Acertos"],
+              ["customers", "Clientes"],
               ["products", "Produtos"],
               ["report", "Relatório"],
             ] as const
@@ -43,7 +44,7 @@ export default function RepShopPage() {
             </button>
           ))}
         </div>
-        {tab === "orders" ? <Orders /> : tab === "accounts" ? <Accounts /> : tab === "products" ? <Products /> : <ShopReportView who="rep" />}
+        {tab === "orders" ? <Orders /> : tab === "accounts" ? <Accounts /> : tab === "customers" ? <Customers /> : tab === "products" ? <Products /> : <ShopReportView who="rep" />}
     </>
   );
 }
@@ -64,6 +65,7 @@ function Orders() {
   const countWhen = (w: "today" | "late") => allOrders?.filter((o) => deliveryLabel(o.deliveryDate, o.status)?.when === w).length ?? 0;
   const [msg, setMsg] = useState<string>();
   const [paying, setPaying] = useState<ShopOrder>();
+  const [discounting, setDiscounting] = useState<ShopOrder>();
 
   async function act(fn: () => Promise<unknown>) {
     setMsg(undefined);
@@ -183,8 +185,9 @@ function Orders() {
                     <li key={idx} className="flex justify-between gap-3 py-1.5">
                       <span>
                         {i.quantity} × {i.name}
+                        {i.discountCents > 0 && <span className="text-emerald-700"> (−{formatCents(i.discountCents)}/un.)</span>}
                       </span>
-                      <span className="shrink-0 font-semibold">{formatCents(i.quantity * i.unitCents)}</span>
+                      <span className="shrink-0 font-semibold">{formatCents(i.quantity * (i.unitCents - i.discountCents))}</span>
                     </li>
                   ))}
                 </ul>
@@ -251,6 +254,11 @@ function Orders() {
                       Já enviei
                     </Button>
                   )}
+                  {o.status !== "CANCELED" && o.status !== "DELIVERED" && (
+                    <Button size="sm" variant="secondary" onClick={() => setDiscounting(o)}>
+                      {o.discountCents > 0 ? `Desconto: ${formatCents(o.discountCents)}` : "Dar desconto"}
+                    </Button>
+                  )}
                   {o.status !== "CANCELED" && o.balanceCents > 0 && (
                     <Button size="sm" variant="secondary" onClick={() => setPaying(o)}>
                       Dar baixa (pagamento)
@@ -282,6 +290,17 @@ function Orders() {
         </section>
       ))}
       {paying && <PaymentModal order={paying} onClose={() => setPaying(undefined)} onSaved={() => { setPaying(undefined); reload(); reloadSummary(); }} />}
+      {discounting && (
+        <DiscountModal
+          order={discounting}
+          onClose={() => setDiscounting(undefined)}
+          onDone={() => {
+            setDiscounting(undefined);
+            reload();
+            reloadSummary();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -380,10 +399,25 @@ function Products() {
                 <p className="font-extrabold text-emerald-700">{formatCents(p.gainCents)}</p>
               </div>
             </div>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>
                 Editar
               </Button>
+              {p.onPromo && p.active && (
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      const r = await api.post<{ salons: number; phones: number }>(`/api/representative/shop/products/${p.id}/announce`);
+                      alert(`Aviso enviado para ${r.salons} salão(ões)${r.phones ? ` e ${r.phones} celular(es)` : ""}.`);
+                    } catch (e) {
+                      alert((e as Error).message);
+                    }
+                  }}
+                >
+                  Avisar os salões da promoção
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="danger"
@@ -1063,6 +1097,145 @@ function DeliveryDateControl({ order: o, onSet }: { order: ShopOrder; onSet: (bo
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- desconto
+
+/** Desconto do representante: por unidade em cada item e/ou no total do pedido. */
+function DiscountModal({ order: o, onClose, onDone }: { order: ShopOrder; onClose: () => void; onDone: () => void }) {
+  const money = (c: number) => (c ? (c / 100).toFixed(2).replace(".", ",") : "");
+  const [perItem, setPerItem] = useState<Record<number, string>>(Object.fromEntries(o.items.map((i) => [i.id, money(i.discountCents)])));
+  const itemsDisc = o.items.reduce((t, i) => t + i.discountCents * i.quantity, 0);
+  const [orderDisc, setOrderDisc] = useState(money(o.discountCents - itemsDisc));
+  const [error, setError] = useState<string>();
+  const gross = o.items.reduce((t, i) => t + i.unitCents * i.quantity, 0);
+  const newItems = o.items.reduce((t, i) => t + (perItem[i.id] ? parseCents(perItem[i.id]) : 0) * i.quantity, 0);
+  const newTotal = gross - newItems - (orderDisc ? parseCents(orderDisc) : 0);
+
+  return (
+    <Modal open title={`Desconto no pedido #${o.id}`} onClose={onClose}>
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setError(undefined);
+          try {
+            await api.put(`/api/representative/shop/orders/${o.id}/discount`, {
+              items: o.items.map((i) => ({ itemId: i.id, unitDiscountCents: perItem[i.id] ? parseCents(perItem[i.id]) : 0 })),
+              orderDiscountCents: orderDisc ? parseCents(orderDisc) : 0,
+            });
+            onDone();
+          } catch (err) {
+            setError((err as Error).message);
+          }
+        }}
+      >
+        <p className="text-sm text-zinc-600">Desconto por unidade em cada produto e/ou um desconto no total. Deixe em branco para não dar.</p>
+        {o.items.map((i) => (
+          <div key={i.id} className="flex items-end gap-2">
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="truncate font-semibold">{i.name}</p>
+              <p className="text-zinc-500">
+                {i.quantity} × {formatCents(i.unitCents)}
+              </p>
+            </div>
+            <Field
+              label="Desconto por unidade (R$)"
+              inputMode="decimal"
+              className="w-40"
+              value={perItem[i.id] ?? ""}
+              onChange={(e) => setPerItem((x) => ({ ...x, [i.id]: e.target.value }))}
+            />
+          </div>
+        ))}
+        <Field label="Desconto no total do pedido (R$)" inputMode="decimal" value={orderDisc} onChange={(e) => setOrderDisc(e.target.value)} />
+        {newTotal < 0 ? (
+          <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
+            O desconto ({formatCents(gross - newTotal)}) passa do valor do pedido ({formatCents(gross)}).
+          </p>
+        ) : (
+          <div className="rounded-xl bg-zinc-50 px-3 py-2 text-sm">
+            De <b>{formatCents(gross)}</b> por <b className="text-emerald-700">{formatCents(newTotal)}</b>
+            {gross - newTotal > 0 && <> · desconto de {formatCents(gross - newTotal)}</>}
+          </div>
+        )}
+        <ErrorMessage message={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={newTotal < 0}>
+            Salvar desconto
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- clientes (última compra)
+
+/** Salões atendidos com a última compra: quem está parado há mais tempo aparece primeiro, com atalho para chamar. */
+function Customers() {
+  const { user } = useAuth();
+  const { data: list, error } = useApi<ShopCustomer[]>("/api/representative/shop/customers");
+  const late = list?.filter((c) => c.daysSince == null || c.daysSince > 30).length ?? 0;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-zinc-600">
+        A última compra de cada salão. Quem está há mais de 30 dias sem comprar fica em destaque: mande uma mensagem ou avise de uma
+        promoção para não perder o cliente.
+      </p>
+      <ErrorMessage message={error} />
+      {list && (
+        <div className="grid grid-cols-2 gap-3">
+          <Stat label="Salões" value={String(list.length)} />
+          <Stat label="Sem comprar há +30 dias" value={String(late)} />
+        </div>
+      )}
+      {list && list.length === 0 && <Empty>Nenhum salão ainda. Os salões que você indicar aparecem aqui.</Empty>}
+      {list?.map((c) => {
+        const alert = c.daysSince == null || c.daysSince > 30;
+        const msg =
+          c.lastOrderAt == null
+            ? `Olá! Aqui é ${user?.name ?? "o seu fornecedor"}. Já viu os produtos da minha loja no Salão Max? Abra a Loja do representante no app e confira.`
+            : `Olá! Aqui é ${user?.name ?? "o seu fornecedor"}. Faz um tempo do seu último pedido. Tenho novidades e promoções na Loja do representante, no app do Salão Max.`;
+        return (
+          <Card key={c.salonId}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-lg font-extrabold text-brand-ink">{c.salonName}</p>
+                <p className="text-sm text-zinc-600">
+                  {c.lastOrderAt ? (
+                    <>
+                      Última compra: <b>{formatDate(c.lastOrderAt)}</b> ({c.daysSince === 0 ? "hoje" : c.daysSince === 1 ? "ontem" : `há ${c.daysSince} dias`})
+                    </>
+                  ) : (
+                    "Ainda não comprou"
+                  )}
+                </p>
+                <p className="text-sm text-zinc-500">
+                  Últimos 90 dias: {c.orders90} pedido(s) · {formatCents(c.total90Cents)}
+                  {c.owedCents > 0 && <> · deve {formatCents(c.owedCents)}</>}
+                </p>
+              </div>
+              {alert && (
+                <Badge className="bg-amber-100 text-amber-900">{c.lastOrderAt ? `Sem comprar há ${c.daysSince} dias` : "Nunca comprou"}</Badge>
+              )}
+            </div>
+            <a
+              href={whatsappLink(c.phone, msg)}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-block rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white"
+            >
+              Chamar no WhatsApp
+            </a>
+          </Card>
+        );
+      })}
     </div>
   );
 }

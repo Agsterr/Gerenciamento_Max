@@ -408,6 +408,56 @@ class ShopIntegrationTest {
         assertThat(call(rep.token(), put(path), Map.of(), status().isOk()).get("deliveryDate").isNull()).isTrue();
     }
 
+    @Test
+    void discountsLastPurchaseAndPromotionNotices() throws Exception {
+        Rep rep = representative("Bia Vendas");
+        Salon salon = salon(rep.code());
+        Salon quiet = salon(rep.code());
+        long kit = call(rep.token(), post("/api/representative/shop/products"), Map.of("name", "Kit Liso", "costCents", 5000,
+                "suggestedCents", 8000, "active", true), status().isCreated()).get("id").asLong();
+
+        // desconto: R$ 5 por unidade (2 un.) e mais R$ 10 no pedido → 100 - 10 - 10 = R$ 80
+        JsonNode o = call(salon.token(), post("/api/shop/orders"), order(kit, 2, "Centro"), status().isCreated()).get(0);
+        long itemId = o.at("/items/0/id").asLong();
+        String path = "/api/representative/shop/orders/" + o.get("id").asLong() + "/discount";
+        JsonNode d = call(rep.token(), put(path), Map.of("items", List.of(Map.of("itemId", itemId, "unitDiscountCents", 500)),
+                "orderDiscountCents", 1000), status().isOk());
+        assertThat(d.get("totalCents").asLong()).isEqualTo(8000);
+        assertThat(d.get("discountCents").asLong()).isEqualTo(2000);
+        assertThat(d.get("balanceCents").asLong()).isEqualTo(8000);
+        call(rep.token(), put(path), Map.of("items", List.of(Map.of("itemId", itemId, "unitDiscountCents", 6000)), "orderDiscountCents", 0),
+                status().isUnprocessableEntity());
+        // tirar o desconto volta ao valor cheio; não pode ficar abaixo do que já foi pago
+        assertThat(call(rep.token(), put(path), Map.of("items", List.of(), "orderDiscountCents", 0), status().isOk())
+                .get("totalCents").asLong()).isEqualTo(10000);
+        call(rep.token(), post("/api/representative/shop/orders/" + o.get("id").asLong() + "/payments"), Map.of("amountCents", 9500, "method", "Pix"),
+                status().isCreated());
+        call(rep.token(), put(path), Map.of("items", List.of(), "orderDiscountCents", 1000), status().isUnprocessableEntity());
+
+        // última compra: quem nunca comprou aparece primeiro
+        JsonNode customers = call(rep.token(), get("/api/representative/shop/customers"), null, status().isOk());
+        assertThat(customers).hasSize(2);
+        assertThat(customers.get(0).get("lastOrderAt").isNull()).isTrue();
+        assertThat(customers.get(1).get("daysSince").asLong()).isZero();
+        assertThat(customers.get(1).get("orders90").asInt()).isEqualTo(1);
+
+        // aviso de promoção: só com promoção no produto; vai para o sino dos salões, uma vez por dia
+        String announce = "/api/representative/shop/products/" + kit + "/announce";
+        call(rep.token(), post(announce), null, status().isUnprocessableEntity());
+        call(rep.token(), put("/api/representative/shop/products/" + kit), Map.of("name", "Kit Liso", "costCents", 5000, "suggestedCents", 8000,
+                "promoCents", 4000, "promoUntil", LocalDate.now().plusDays(5).toString(), "active", true), status().isOk());
+        assertThat(call(rep.token(), post(announce), null, status().isOk()).get("salons").asInt()).isEqualTo(2);
+        call(rep.token(), post(announce), null, status().isUnprocessableEntity());
+        assertThat(call(quiet.token(), get("/api/notifications"), null, status().isOk()).toString()).contains("Promoção de Bia: Kit Liso");
+
+        // a cabeleireira avisa as clientes: só produto da vitrine, uma vez por dia
+        String toCustomers = "/api/shop/products/" + kit + "/announce-customers";
+        call(salon.token(), post(toCustomers), null, status().isNotFound());
+        call(salon.token(), put("/api/shop/products/" + kit + "/showcase"), Map.of("on", true), status().isNoContent());
+        call(salon.token(), post(toCustomers), null, status().isOk());
+        call(salon.token(), post(toCustomers), null, status().isUnprocessableEntity());
+    }
+
     private Map<String, Object> order(long productId, int qty, String neighborhood) {
         return Map.of("items", List.of(Map.of("productId", productId, "quantity", qty)), "contactName", "Dona Rita", "neighborhood", neighborhood);
     }

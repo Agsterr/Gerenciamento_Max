@@ -95,6 +95,26 @@ public class PushNotifier {
         return queued;
     }
 
+    /** Aviso para os donos do salão atual (app de gestão), fora dos horários: ex. promoção do vendedor. */
+    public int toOwners(String event, String title, String body, Map<String, String> data) {
+        if (!props.configured()) {
+            return 0;
+        }
+        List<PushDevice> staffDevices = devices.findByApp(STAFF);
+        Set<Long> userIds = staffDevices.stream().map(PushDevice::getUserId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> owners = users.findAllById(userIds).stream()
+                .filter(u -> u.isActive() && !u.isBlocked() && u.getRole() == Role.OWNER)
+                .map(AppUser::getId).collect(Collectors.toSet());
+        int queued = 0;
+        for (PushDevice d : staffDevices) {
+            if (d.getUserId() != null && owners.contains(d.getUserId())
+                    && outbox.enqueue(TenantContext.get(), d.getId(), d.getToken(), title, body, data, event + ":" + d.getId())) {
+                queued++;
+            }
+        }
+        return queued;
+    }
+
     /** Promoção: todos os celulares do app do cliente que aceitam promoções. */
     public int promotion(String event, String title, String body, Map<String, String> data) {
         if (!props.configured()) {

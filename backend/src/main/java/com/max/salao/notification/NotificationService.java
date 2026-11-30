@@ -51,7 +51,7 @@ public class NotificationService {
             case CANCELED -> "Agendamento cancelado pelo cliente";
             case RESCHEDULED -> "Cliente remarcou o horário";
             case CONFIRMED -> "Cliente confirmou presença";
-            case REMINDERS, STAFF_REMINDER, SHOP_DUE -> throw new IllegalArgumentException("aviso sem título fixo");
+            case REMINDERS, STAFF_REMINDER, SHOP_DUE, SHOP_PROMO -> throw new IllegalArgumentException("aviso sem título fixo");
         };
         Notification n = new Notification();
         n.setType(type);
@@ -104,11 +104,17 @@ public class NotificationService {
     /** Aviso de pagamento da loja (prazo do representante) para o salão; a chave impede repetir. Roda no tenant do salão. */
     @Transactional
     public boolean notifyShopDue(String dedupKey, String title, String message) {
+        return notifyShop(Notification.Type.SHOP_DUE, dedupKey, title, message);
+    }
+
+    /** Aviso da loja para o salão (vencimento ou promoção do vendedor); a chave impede repetir. Roda no tenant do salão. */
+    @Transactional
+    public boolean notifyShop(Notification.Type type, String dedupKey, String title, String message) {
         if (repository.existsByDedupKey(dedupKey)) {
             return false;
         }
         Notification n = new Notification();
-        n.setType(Notification.Type.SHOP_DUE);
+        n.setType(type);
         n.setDedupKey(dedupKey);
         n.setTitle(title);
         n.setMessage(message);

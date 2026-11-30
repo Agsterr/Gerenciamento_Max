@@ -227,6 +227,23 @@ function ProductCard({ p, vendorName, qty, onQty, onVisible, onShowcase }: { p: 
           </span>
         </label>
       )}
+      {p.showcase && !p.hidden && (
+        <button
+          type="button"
+          className="mt-2 w-full rounded-xl bg-white px-3 py-2 text-sm font-bold text-brand-rose ring-1 ring-[#F1E3EB] hover:bg-[#FFF1F6]"
+          onClick={async () => {
+            if (!confirm(`Mandar uma notificação de "${p.name}" para as suas clientes que usam o app do Salão Max?`)) return;
+            try {
+              const r = await api.post<{ phones: number }>(`/api/shop/products/${p.id}/announce-customers`);
+              alert(r.phones > 0 ? `Aviso enviado para ${r.phones} celular(es).` : "Pronto! Suas clientes com o app e avisos ligados vão receber.");
+            } catch (e) {
+              alert((e as Error).message);
+            }
+          }}
+        >
+          Avisar minhas clientes
+        </button>
+      )}
       <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           <button aria-label="Menos" className="h-9 w-9 rounded-xl bg-zinc-100 text-lg font-bold" onClick={() => onQty(qty - 1)}>

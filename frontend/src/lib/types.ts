@@ -372,7 +372,7 @@ export type Booking = {
   reminderDays: number[];
 };
 
-export type NotificationType = "BOOKED" | "CANCELED" | "RESCHEDULED" | "CONFIRMED" | "REMINDERS" | "STAFF_REMINDER" | "SHOP_DUE";
+export type NotificationType = "BOOKED" | "CANCELED" | "RESCHEDULED" | "CONFIRMED" | "REMINDERS" | "STAFF_REMINDER" | "SHOP_DUE" | "SHOP_PROMO";
 
 export type AppNotification = {
   id: number;
@@ -648,7 +648,7 @@ export type ShopOrder = {
   neighborhood: string | null;
   city: string | null;
   note: string | null;
-  items: { productId: number | null; name: string; quantity: number; unitCents: number; suggestedCents: number }[];
+  items: { productId: number | null; name: string; quantity: number; unitCents: number; suggestedCents: number; id: number; discountCents: number }[];
   payments: { id: number; amountCents: number; method: string; note: string | null; createdAt: string }[];
   vendorId: number;
   vendorName: string;
@@ -662,6 +662,8 @@ export type ShopOrder = {
   dueDate: string | null;
   /** Entrega prevista (AAAA-MM-DD); nulo = a combinar. */
   deliveryDate: string | null;
+  /** Desconto total dado pelo representante (por unidade nos itens + no pedido). */
+  discountCents: number;
 };
 
 export type ShopSummary = {
@@ -722,4 +724,16 @@ export type ShopAccount = {
   nextDue: string | null;
   /** Quanto já passou do prazo. */
   overdueCents: number;
+};
+
+/** Salão atendido pelo representante, com a última compra na loja. */
+export type ShopCustomer = {
+  salonId: number;
+  salonName: string;
+  phone: string | null;
+  lastOrderAt: string | null;
+  daysSince: number | null;
+  orders90: number;
+  total90Cents: number;
+  owedCents: number;
 };
