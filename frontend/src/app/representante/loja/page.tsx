@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, Select, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatCents, formatDate, formatDateTime, parseCents, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
+import { formatCents, formatDate, formatDateTime, parseCents, COMMISSION_METHOD, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
 import type { ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -155,10 +155,11 @@ function Orders() {
                   ))}
                 </ul>
                 {o.note && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Obs.: {o.note}</p>}
+                {o.origin === "CUSTOMER" && <DeliveryChoice order={o} onChange={(d) => act(() => api.put(`/api/representative/shop/orders/${o.id}/delivery`, { delivery: d }))} />}
                 <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
                   <div>
-                    <p className="text-zinc-500">Total</p>
-                    <p className="font-extrabold">{formatCents(o.totalCents)}</p>
+                    <p className="text-zinc-500">{o.dueCents !== o.totalCents ? "Sua parte" : "Total"}</p>
+                    <p className="font-extrabold">{formatCents(o.dueCents)}</p>
                   </div>
                   <div>
                     <p className="text-zinc-500">Pago</p>
@@ -171,9 +172,18 @@ function Orders() {
                 </div>
                 {o.origin === "CUSTOMER" && (
                   <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900">
-                    Pedido de cliente de <b>{o.salonName}</b>: a cliente paga {formatCents(o.totalCents)}. Comissão do salão:{" "}
-                    <b>{formatCents(o.commissionCents)}</b> · fica para você <b>{formatCents(o.netCents)}</b>.
-                    {o.commissionSettled && " Comissão já repassada."}
+                    {o.delivery === "SALON" ? (
+                      <>
+                        Entrega no salão: <b>{o.salonName}</b> cobra {formatCents(o.totalCents)} da cliente, fica com{" "}
+                        <b>{formatCents(o.commissionCents)}</b> e te repassa <b>{formatCents(o.netCents)}</b>.
+                      </>
+                    ) : (
+                      <>
+                        Entrega à cliente: você recebe {formatCents(o.totalCents)} dela. A comissão de <b>{o.salonName}</b> é{" "}
+                        <b>{formatCents(o.commissionCents)}</b> e fica para você <b>{formatCents(o.netCents)}</b>.
+                      </>
+                    )}
+                    {o.commissionMethod && <> Comissão {COMMISSION_METHOD[o.commissionMethod]}.</>}
                   </p>
                 )}
                 {o.payments.length > 0 && (
@@ -193,10 +203,8 @@ function Orders() {
                       Marcar como entregue
                     </Button>
                   )}
-                  {o.origin === "CUSTOMER" && o.status === "DELIVERED" && !o.commissionSettled && (
-                    <Button size="sm" onClick={() => act(() => api.post(`/api/representative/shop/orders/${o.id}/commission`))}>
-                      Comissão repassada ao salão
-                    </Button>
+                  {o.origin === "CUSTOMER" && o.delivery === "DIRECT" && o.status === "DELIVERED" && !o.commissionSettled && (
+                    <CommissionActions order={o} onSettle={(method) => act(() => api.post(`/api/representative/shop/orders/${o.id}/commission`, { method }))} />
                   )}
                   {o.status === "PENDING" && (
                     <Button size="sm" variant="secondary" onClick={() => act(() => api.put(`/api/representative/shop/orders/${o.id}/status`, { status: "SHIPPED" }))}>
@@ -635,5 +643,49 @@ function PhotoPicker({ current, file, onChange }: { current: string | null; file
         </div>
       </div>
     </div>
+  );
+}
+
+/** Pedido de cliente do salão: o representante escolhe se entrega direto à cliente ou deixa no salão. */
+function DeliveryChoice({ order: o, onChange }: { order: ShopOrder; onChange: (d: "DIRECT" | "SALON") => void }) {
+  const locked = o.status === "DELIVERED" || o.status === "CANCELED";
+  const opt = (d: "DIRECT" | "SALON", label: string) => (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={() => o.delivery !== d && onChange(d)}
+      aria-pressed={o.delivery === d}
+      className={`flex-1 rounded-xl px-3 py-2 text-sm font-bold ${
+        o.delivery === d ? "bg-brand text-white shadow-glow" : "bg-white text-brand-muted ring-1 ring-[#F1E3EB]"
+      } ${locked && o.delivery !== d ? "opacity-40" : ""}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-brand-muted">Como vai entregar</p>
+      <div className="flex gap-2">
+        {opt("DIRECT", "Direto à cliente")}
+        {opt("SALON", "No salão")}
+      </div>
+    </div>
+  );
+}
+
+/** Acerto da comissão de uma venda entregue direto à cliente: em dinheiro ou abatendo do que o salão deve. */
+function CommissionActions({ order: o, onSettle }: { order: ShopOrder; onSettle: (method: "CASH" | "DISCOUNT") => void }) {
+  const { data: debt } = useApi<{ owedCents: number }>(`/api/representative/shop/salons/${o.salonId}/debt`);
+  const canDiscount = (debt?.owedCents ?? 0) >= o.commissionCents;
+  return (
+    <>
+      <Button size="sm" onClick={() => onSettle("CASH")}>
+        Repassei {formatCents(o.commissionCents)} em dinheiro
+      </Button>
+      <Button size="sm" variant="secondary" disabled={!canDiscount} onClick={() => onSettle("DISCOUNT")}>
+        Abater do saldo do salão
+        {debt ? ` (deve ${formatCents(debt.owedCents)})` : ""}
+      </Button>
+    </>
   );
 }

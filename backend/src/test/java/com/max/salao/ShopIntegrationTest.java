@@ -32,6 +32,8 @@ class ShopIntegrationTest {
     MockMvc mvc;
     @Autowired
     ObjectMapper json;
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private record Rep(String token, String code) {
     }
@@ -224,6 +226,57 @@ class ShopIntegrationTest {
         // desmarcar tira da vitrine
         call(salon.token(), put("/api/shop/products/" + shampoo + "/showcase"), Map.of("on", false), status().isNoContent());
         assertThat(call(null, get(base + "/shop-products"), null, status().isOk())).hasSize(1);
+    }
+
+    @Test
+    void customerOrderDeliveredAtTheSalonOrDirectWithCommissionInCashOrDiscounted() throws Exception {
+        Rep rep = representative("Lia Vendas");
+        Salon salon = salon(rep.code());
+        long serum = call(rep.token(), post("/api/representative/shop/products"), Map.of("name", "Sérum", "costCents", 6000,
+                "suggestedCents", 10000, "active", true), status().isCreated()).get("id").asLong();
+        call(salon.token(), put("/api/shop/products/" + serum + "/showcase"), Map.of("on", true), status().isNoContent());
+        String base = "/api/public/salons/" + salon.slug();
+        Map<String, Object> buy = Map.of("items", List.of(Map.of("productId", serum, "quantity", 1)), "name", "Bia Cliente",
+                "phone", "11977776666", "neighborhood", "Centro");
+
+        // 1) entrega no salão: a cabeleireira cobra R$ 100, fica com R$ 40 e deve R$ 60 ao representante
+        long viaSalon = call(null, post(base + "/shop-orders"), buy, status().isCreated()).at("/ids/0").asLong();
+        String path = "/api/representative/shop/orders/" + viaSalon;
+        JsonNode o = call(rep.token(), put(path + "/delivery"), Map.of("delivery", "SALON"), status().isOk());
+        assertThat(o.get("dueCents").asLong()).isEqualTo(6000);
+        assertThat(o.get("balanceCents").asLong()).isEqualTo(6000);
+        call(rep.token(), put(path + "/status"), Map.of("status", "SHIPPED"), status().isOk());
+        o = call(rep.token(), put(path + "/status"), Map.of("status", "DELIVERED"), status().isOk());
+        assertThat(o.get("commissionSettled").asBoolean()).isTrue();
+        assertThat(o.get("commissionMethod").asText()).isEqualTo("RETAINED");
+        call(rep.token(), put(path + "/delivery"), Map.of("delivery", "DIRECT"), status().isUnprocessableEntity());
+        call(rep.token(), post(path + "/commission"), Map.of("method", "CASH"), status().isUnprocessableEntity());
+        assertThat(call(salon.token(), get("/api/shop/balance"), null, status().isOk()).get("owedCents").asLong()).isEqualTo(6000);
+        assertThat(call(rep.token(), get("/api/representative/shop/summary"), null, status().isOk()).get("commissionOwedCents").asLong()).isZero();
+
+        // 2) entrega direto à cliente: o representante recebe os R$ 100 e abate os R$ 40 do que o salão deve
+        long direct = call(null, post(base + "/shop-orders"), buy, status().isCreated()).at("/ids/0").asLong();
+        String dpath = "/api/representative/shop/orders/" + direct;
+        assertThat(call(rep.token(), get(dpath.replace("/orders/" + direct, "/orders")), null, status().isOk())).hasSize(2);
+        call(rep.token(), put(dpath + "/status"), Map.of("status", "SHIPPED"), status().isOk());
+        call(rep.token(), put(dpath + "/status"), Map.of("status", "DELIVERED"), status().isOk());
+        call(rep.token(), post(dpath + "/payments"), Map.of("amountCents", 10000, "method", "Pix"), status().isCreated());
+        long salonId = jdbc.queryForObject("select id from salon where slug = ?", Long.class, salon.slug());
+        assertThat(call(rep.token(), get("/api/representative/shop/salons/" + salonId + "/debt"), null, status().isOk())
+                .get("owedCents").asLong()).isEqualTo(6000);
+        o = call(rep.token(), post(dpath + "/commission"), Map.of("method", "DISCOUNT"), status().isOk());
+        assertThat(o.get("commissionMethod").asText()).isEqualTo("DISCOUNT");
+        assertThat(call(salon.token(), get("/api/shop/balance"), null, status().isOk()).get("owedCents").asLong()).isEqualTo(2000);
+        assertThat(call(rep.token(), get("/api/representative/shop/orders"), null, status().isOk()).toString()).contains("Abatimento de comissão");
+
+        // 3) mais uma venda direta: a dívida (R$ 20) é menor que a comissão (R$ 40) → só em dinheiro
+        long third = call(null, post(base + "/shop-orders"), buy, status().isCreated()).at("/ids/0").asLong();
+        String tpath = "/api/representative/shop/orders/" + third;
+        call(rep.token(), put(tpath + "/status"), Map.of("status", "SHIPPED"), status().isOk());
+        call(rep.token(), put(tpath + "/status"), Map.of("status", "DELIVERED"), status().isOk());
+        call(rep.token(), post(tpath + "/commission"), Map.of("method", "DISCOUNT"), status().isUnprocessableEntity());
+        assertThat(call(rep.token(), post(tpath + "/commission"), Map.of("method", "CASH"), status().isOk())
+                .get("commissionMethod").asText()).isEqualTo("CASH");
     }
 
     private Map<String, Object> order(long productId, int qty, String neighborhood) {

@@ -78,7 +78,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final text = Theme.of(context).textTheme;
     final vendors = [for (final v in (_balance?['vendors'] as List? ?? const [])) v as Map<String, dynamic>];
     final orders = _orders.where((o) => _vendor == null || o.vendorId == _vendor).toList();
-    final saleCommission = _sales.where((o) => o.status == 'DELIVERED' && !o.commissionSettled).fold<int>(0, (s, o) => s + o.commissionCents);
+    final saleCommission = _sales.where((o) => o.delivery == 'DIRECT' && o.status == 'DELIVERED' && !o.commissionSettled).fold<int>(0, (s, o) => s + o.commissionCents);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Minhas compras')),
@@ -135,7 +135,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               ),
             if (_sales.isNotEmpty) ...[
               const SectionTitle('Vendas para minhas clientes'),
-              Text('Pedidos das suas clientes pela sua página. Vão direto ao vendedor, que entrega e repassa a sua comissão.',
+              Text(
+                  'Pedidos das suas clientes pela sua página. O vendedor entrega direto à cliente (e acerta a sua comissão em '
+                  'dinheiro ou abatendo do que você deve) ou deixa no salão (você cobra, fica com a comissão e repassa o resto).',
                   style: text.bodySmall?.copyWith(color: Brand.muted)),
               const SizedBox(height: 10),
               _Stat('Comissão a receber', cents(saleCommission), color: Brand.success),
@@ -153,11 +155,19 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                       const SizedBox(height: 4),
                       Text(o.items.map((i) => '${i.quantity} × ${i.name}').join(', '), style: text.bodySmall),
                       const SizedBox(height: 4),
-                      Text(
-                        'Sua comissão: ${cents(o.commissionCents)}'
-                        '${o.commissionSettled ? ' · repassada' : o.status == 'DELIVERED' ? ' · a receber' : o.status == 'CANCELED' ? '' : ' · depois da entrega'}',
-                        style: text.bodySmall?.copyWith(color: Brand.success, fontWeight: FontWeight.w700),
-                      ),
+                      if (o.delivery == 'SALON')
+                        Text(
+                          'Entrega no salão: cobre ${cents(o.totalCents)} da cliente, fique com ${cents(o.commissionCents)} '
+                          'e repasse ${cents(o.totalCents - o.commissionCents)} ao vendedor'
+                          '${o.status == 'CANCELED' ? '' : o.balanceCents > 0 ? ' (falta ${cents(o.balanceCents)})' : ' (já repassado)'}.',
+                          style: text.bodySmall?.copyWith(color: Brand.violet, fontWeight: FontWeight.w700),
+                        )
+                      else
+                        Text(
+                          'Entrega direto à cliente · sua comissão: ${cents(o.commissionCents)}'
+                          '${o.commissionMethod != null ? ' · ${commissionMethodLabel[o.commissionMethod] ?? ''}' : o.status == 'DELIVERED' ? ' · a receber' : o.status == 'CANCELED' ? '' : ' · depois da entrega'}',
+                          style: text.bodySmall?.copyWith(color: Brand.success, fontWeight: FontWeight.w700),
+                        ),
                     ]),
                   ),
                 ),

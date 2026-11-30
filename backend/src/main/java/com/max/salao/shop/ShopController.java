@@ -109,9 +109,29 @@ public class ShopController {
         return shop.addPayment(rep(jwt), id, req.amountCents(), req.method(), req.note());
     }
 
+    /** {@code method}: CASH (repassou em dinheiro) ou DISCOUNT (abateu do que o salão deve). Sem corpo = CASH. */
+    public record CommissionRequest(String method) {
+    }
+
     @PostMapping("/api/representative/shop/orders/{id}/commission")
-    public ShopService.OrderView commission(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return shop.settleCommission(rep(jwt), id);
+    public ShopService.OrderView commission(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+                                            @RequestBody(required = false) CommissionRequest req) {
+        return shop.settleCommission(rep(jwt), id, req == null ? null : req.method());
+    }
+
+    public record DeliveryRequest(String delivery) {
+    }
+
+    /** Pedido de cliente do salão: DIRECT (entrega à cliente) ou SALON (entrega no salão). */
+    @PutMapping("/api/representative/shop/orders/{id}/delivery")
+    public ShopService.OrderView delivery(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id, @RequestBody DeliveryRequest req) {
+        return shop.setDelivery(rep(jwt), id, req.delivery());
+    }
+
+    /** Quanto o salão do pedido deve a este representante (para o botão de abater a comissão). */
+    @GetMapping("/api/representative/shop/salons/{salonId}/debt")
+    public java.util.Map<String, Long> salonDebt(@AuthenticationPrincipal Jwt jwt, @PathVariable Long salonId) {
+        return java.util.Map.of("owedCents", shop.salonDebtTo(rep(jwt), salonId));
     }
 
     /** Assinatura da loja (R$ 49,90/mês pelo Asaas, com teste grátis). Abrir esta tela inicia o teste. */

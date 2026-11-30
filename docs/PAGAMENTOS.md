@@ -89,3 +89,13 @@ O valor se muda no Play Console (plano base da assinatura `salao_max_mensal`), n
   ("já foi indicada por outro fornecedor") e, ao aceitar, **em espera**, sem comissão.
 - Se o plano do salão venceu e ele volta a pagar, o convite aceito mais recente passa a ser o titular e ganha a comissão desse
   pagamento em diante (`InviteService.claimWaiting`, chamado em `ReferralService.recordPayment`).
+
+### Vendas às clientes do salão: quem entrega e o acerto da comissão
+
+Em cada pedido de cliente (vitrine do salão), o representante escolhe como entrega:
+
+- **Direto à cliente:** ele recebe o valor cheio da cliente e acerta a comissão do salão de dois jeitos:
+  **em dinheiro** ou **abatendo do que o salão deve** a ele. No abatimento, o sistema dá baixa nos pedidos em aberto
+  do salão, do mais antigo para o mais novo. Só é possível abater se a dívida for pelo menos o valor da comissão.
+- **No salão:** a cabeleireira entrega à cliente, cobra o valor cheio, fica com a comissão e deve ao representante só a
+  parte dele. Essa parte entra no saldo devedor do salão.

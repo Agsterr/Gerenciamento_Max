@@ -648,6 +648,12 @@ export type ShopOrder = {
   payments: { id: number; amountCents: number; method: string; note: string | null; createdAt: string }[];
   vendorId: number;
   vendorName: string;
+  /** Pedido de cliente: DIRECT (o representante entrega à cliente) ou SALON (entrega no salão). */
+  delivery: "DIRECT" | "SALON";
+  /** Acerto da comissão do salão: CASH, DISCOUNT (abatida do saldo) ou RETAINED (o salão ficou com ela). */
+  commissionMethod: "CASH" | "DISCOUNT" | "RETAINED" | null;
+  /** O que o representante recebe por este pedido (total, ou total menos a comissão se o salão entrega). */
+  dueCents: number;
 };
 
 export type ShopSummary = {

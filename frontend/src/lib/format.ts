@@ -152,3 +152,10 @@ export const SHOP_CATEGORIES = {
   PRODUCT: ["Cabelo", "Coloração", "Tratamento capilar", "Finalização", "Unhas", "Maquiagem", "Sobrancelha e cílios", "Barba", "Estética e pele", "Descartáveis", "Acessórios"],
   EQUIPMENT: ["Secadores", "Chapinhas e babyliss", "Máquinas de corte", "Mobiliário", "Outros equipamentos"],
 } as const;
+
+/** Como a comissão do salão foi acertada num pedido de cliente. */
+export const COMMISSION_METHOD: Record<string, string> = {
+  CASH: "repassada em dinheiro",
+  DISCOUNT: "abatida do saldo do salão",
+  RETAINED: "o salão ficou com ela (entrega no salão)",
+};

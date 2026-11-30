@@ -70,7 +70,14 @@ public class ShopService {
                             long gainCents, long commissionCents, boolean commissionSettled, long netCents, LocalDateTime createdAt, LocalDateTime updatedAt, Long salonId,
                             String salonName, String contactName, String phone, String address, String neighborhood,
                             String city, String note, List<ItemView> items, List<PaymentView> payments, Long vendorId,
-                            String vendorName) {
+                            String vendorName,
+                            /* pedido de cliente: DIRECT (representante entrega à cliente) ou SALON (entrega no salão) */
+                            String delivery,
+                            /* como a comissão do salão foi acertada: CASH, DISCOUNT ou RETAINED (salão ficou com ela) */
+                            String commissionMethod,
+                            /* quanto este pedido vale para o representante receber: o total, ou o total menos a comissão
+                               quando o salão entrega e cobra a cliente */
+                            long dueCents) {
     }
 
     public record Delivery(String neighborhood, String city, int orders, long totalCents) {
@@ -220,7 +227,7 @@ public class ShopService {
             }
             toReceive += o.balanceCents();
             received += o.paidCents();
-            if ("CUSTOMER".equals(o.origin()) && "DELIVERED".equals(o.status()) && !o.commissionSettled()) {
+            if ("CUSTOMER".equals(o.origin()) && "DIRECT".equals(o.delivery()) && "DELIVERED".equals(o.status()) && !o.commissionSettled()) {
                 commissionOwed += o.commissionCents();
             }
             if ("PENDING".equals(o.status())) {
@@ -257,6 +264,31 @@ public class ShopService {
             throw new BusinessException("Não dá para mudar este pedido de " + label(current) + " para " + label(status));
         }
         jdbc.update("update shop_order set status = ?, updated_at = ? where id = ?", status, now(), orderId);
+        if ("DELIVERED".equals(status) && "CUSTOMER".equals(o.origin()) && "SALON".equals(o.delivery())) {
+            // entregue no salão: a cabeleireira cobra a cliente e já fica com a comissão
+            jdbc.update("update shop_order set commission_settled = true, commission_method = 'RETAINED' where id = ?", orderId);
+        }
+        return ownOrder(repId, orderId);
+    }
+
+    /** Pedido de cliente: entregar direto à cliente (DIRECT) ou no salão (SALON). Dá para trocar até a entrega. */
+    @Transactional
+    public OrderView setDelivery(long repId, long orderId, String delivery) {
+        OrderView o = ownOrder(repId, orderId);
+        if (!"CUSTOMER".equals(o.origin())) {
+            throw new BusinessException("Só pedido de cliente do salão tem essa escolha");
+        }
+        if (!"DIRECT".equals(delivery) && !"SALON".equals(delivery)) {
+            throw new BusinessException("Escolha entregar à cliente ou no salão");
+        }
+        if ("DELIVERED".equals(o.status()) || "CANCELED".equals(o.status())) {
+            throw new BusinessException("O pedido já foi " + label(o.status()) + "; não dá para mudar a entrega");
+        }
+        long due = "SALON".equals(delivery) ? o.totalCents() - o.commissionCents() : o.totalCents();
+        if (o.paidCents() > due) {
+            throw new BusinessException("Já tem baixa maior que o valor desse jeito de entrega. Confira os pagamentos.");
+        }
+        jdbc.update("update shop_order set delivery = ?, updated_at = ? where id = ?", delivery, now(), orderId);
         return ownOrder(repId, orderId);
     }
 
@@ -278,18 +310,64 @@ public class ShopService {
         return ownOrder(repId, orderId);
     }
 
-    /** Registra que o representante repassou a comissão do pedido ao salão (ou descontou do que ele deve). */
+    /**
+     * Acerto da comissão do salão num pedido entregue direto à cliente: repassada em dinheiro (CASH) ou abatida do que o
+     * salão deve a este representante (DISCOUNT). No abatimento, a comissão vira baixa nos pedidos em aberto do salão,
+     * do mais antigo para o mais novo.
+     */
     @Transactional
-    public OrderView settleCommission(long repId, long orderId) {
+    public OrderView settleCommission(long repId, long orderId, String method) {
         OrderView o = ownOrder(repId, orderId);
         if (!"CUSTOMER".equals(o.origin()) || !"DELIVERED".equals(o.status())) {
-            throw new BusinessException("A comissão só é repassada depois que o pedido de cliente foi entregue");
+            throw new BusinessException("A comissão só é acertada depois que o pedido de cliente foi entregue");
+        }
+        if (!"DIRECT".equals(o.delivery())) {
+            throw new BusinessException("Entregue no salão: a cabeleireira já ficou com a comissão");
         }
         if (o.commissionSettled()) {
-            throw new BusinessException("Esta comissão já foi repassada");
+            throw new BusinessException("Esta comissão já foi acertada");
         }
-        jdbc.update("update shop_order set commission_settled = true, updated_at = ? where id = ?", now(), orderId);
+        String m = method == null ? "CASH" : method;
+        if ("DISCOUNT".equals(m)) {
+            long owed = salonDebtTo(repId, o.salonId());
+            if (owed < o.commissionCents()) {
+                throw new BusinessException("O salão deve " + money(owed) + " a você, menos que a comissão de " + money(o.commissionCents())
+                        + ". Repasse em dinheiro.");
+            }
+            long left = o.commissionCents();
+            for (OrderView open : debtOrders(repId, o.salonId())) {
+                if (left <= 0) {
+                    break;
+                }
+                long part = Math.min(left, open.balanceCents());
+                jdbc.update("insert into shop_payment (order_id, amount_cents, method, note) values (?,?,?,?)", open.id(), part,
+                        "Abatimento de comissão", "Comissão do pedido #" + orderId);
+                jdbc.update("update shop_order set updated_at = ? where id = ?", now(), open.id());
+                left -= part;
+            }
+        } else if (!"CASH".equals(m)) {
+            throw new BusinessException("Escolha repassar em dinheiro ou abater do saldo do salão");
+        }
+        jdbc.update("update shop_order set commission_settled = true, commission_method = ?, updated_at = ? where id = ?", m, now(), orderId);
         return ownOrder(repId, orderId);
+    }
+
+    /** Quanto o salão deve a este representante (pedidos do salão e vendas entregues no salão, sem os cancelados). */
+    @Transactional(readOnly = true)
+    public long salonDebtTo(long repId, long salonId) {
+        return debtOrders(repId, salonId).stream().mapToLong(OrderView::balanceCents).sum();
+    }
+
+    private List<OrderView> debtOrders(long repId, long salonId) {
+        return orders("o.representative_id = ? and o.salon_id = ? and o.status <> 'CANCELED' "
+                        + "and (o.origin = 'SALON' or o.delivery = 'SALON')", new Object[] {repId, salonId}).stream()
+                .filter(x -> x.balanceCents() > 0)
+                .sorted(java.util.Comparator.comparing(OrderView::createdAt).thenComparing(OrderView::id))
+                .toList();
+    }
+
+    private static String money(long cents) {
+        return String.format(new java.util.Locale("pt", "BR"), "R$ %,.2f", cents / 100.0);
     }
 
     private OrderView ownOrder(long repId, long orderId) {
@@ -572,7 +650,10 @@ public class ShopService {
         long owed = 0, paid = 0;
         Map<Long, long[]> byVendor = new LinkedHashMap<>();
         Map<Long, String> names = new LinkedHashMap<>();
-        for (OrderView o : salonOrders(salonId)) {
+        List<OrderView> owing = new ArrayList<>(salonOrders(salonId));
+        // venda à cliente entregue no salão: a cabeleireira cobrou e deve a parte do representante
+        salonCustomerOrders(salonId).stream().filter(x -> "SALON".equals(x.delivery())).forEach(owing::add);
+        for (OrderView o : owing) {
             if (!"CANCELED".equals(o.status())) {
                 owed += o.balanceCents();
                 paid += o.paidCents();
@@ -625,12 +706,16 @@ public class ShopService {
             long paid = ps.stream().mapToLong(PaymentView::amountCents).sum();
             long gain = its.stream().mapToLong(i -> (long) (i.suggestedCents() - i.unitCents()) * i.quantity()).sum();
             long commission = ((Number) r.get("commission_cents")).longValue();
-            out.add(new OrderView(id, (String) r.get("origin"), (String) r.get("status"), total, paid, total - paid, gain,
+            String delivery = (String) r.get("delivery");
+            // entrega pelo salão: a cabeleireira cobra a cliente e fica com a comissão; ao representante cabe o resto
+            long due = "CUSTOMER".equals(r.get("origin")) && "SALON".equals(delivery) ? total - commission : total;
+            out.add(new OrderView(id, (String) r.get("origin"), (String) r.get("status"), total, paid, due - paid, gain,
                     commission, (Boolean) r.get("commission_settled"), total - commission,
                     ((Timestamp) r.get("created_at")).toLocalDateTime(), ((Timestamp) r.get("updated_at")).toLocalDateTime(),
                     ((Number) r.get("salon_id")).longValue(), (String) r.get("salon_name"), (String) r.get("contact_name"),
                     (String) r.get("phone"), (String) r.get("address"), (String) r.get("neighborhood"), (String) r.get("city"),
-                    (String) r.get("note"), its, ps, ((Number) r.get("representative_id")).longValue(), firstName((String) r.get("vendor_name"))));
+                    (String) r.get("note"), its, ps, ((Number) r.get("representative_id")).longValue(), firstName((String) r.get("vendor_name")),
+                    delivery, (String) r.get("commission_method"), due));
         }
         return out;
     }

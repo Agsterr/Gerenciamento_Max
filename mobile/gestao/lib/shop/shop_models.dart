@@ -95,6 +95,8 @@ class ShopOrder {
         balanceCents = _i(j['balanceCents']),
         commissionCents = _i(j['commissionCents']),
         commissionSettled = j['commissionSettled'] as bool? ?? false,
+        delivery = j['delivery'] as String? ?? 'DIRECT',
+        commissionMethod = j['commissionMethod'] as String?,
         createdAt = DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
         contactName = j['contactName'] as String? ?? '',
         vendorId = _i(j['vendorId']),
@@ -109,12 +111,25 @@ class ShopOrder {
   final int balanceCents;
   final int commissionCents;
   final bool commissionSettled;
+
+  /// Pedido de cliente: DIRECT (o vendedor entrega à cliente) ou SALON (entrega no salão).
+  final String delivery;
+
+  /// Acerto da comissão: CASH, DISCOUNT (abatida do saldo) ou RETAINED (o salão ficou com ela).
+  final String? commissionMethod;
   final DateTime createdAt;
   final String contactName;
   final int vendorId;
   final String vendorName;
   final List<ShopOrderItem> items;
 }
+
+/// Como a comissão do salão foi acertada.
+const commissionMethodLabel = {
+  'CASH': 'recebida em dinheiro',
+  'DISCOUNT': 'abatida do seu saldo',
+  'RETAINED': 'fica com você',
+};
 
 /// Rótulos das situações do pedido.
 const shopStatusLabel = {

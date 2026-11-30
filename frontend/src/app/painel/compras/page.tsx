@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, PageHeader, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatCents, formatDateTime, SHOP_STATUS } from "@/lib/format";
+import { formatCents, formatDateTime, SHOP_STATUS, COMMISSION_METHOD } from "@/lib/format";
 import type { ShopOrder } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -133,15 +133,16 @@ export default function PurchasesPage() {
         <section className="mt-8">
           <h2 className="text-lg font-extrabold text-brand-ink">Vendas para minhas clientes</h2>
           <p className="mb-3 text-sm text-zinc-600">
-            Pedidos que suas clientes fizeram pela sua página. Vão direto ao representante, que entrega e repassa a sua comissão.
+            Pedidos que suas clientes fizeram pela sua página. O representante entrega direto à cliente (e acerta a sua comissão em
+            dinheiro ou abatendo do que você deve) ou deixa no salão (você cobra a cliente, fica com a comissão e repassa o resto).
           </p>
           <div className="mb-3 grid grid-cols-2 gap-3">
             <Stat
               label="Comissão a receber"
-              value={formatCents(sales.filter((o) => o.status === "DELIVERED" && !o.commissionSettled).reduce((t, o) => t + o.commissionCents, 0))}
-              hint="de pedidos já entregues"
+              value={formatCents(sales.filter((o) => o.delivery === "DIRECT" && o.status === "DELIVERED" && !o.commissionSettled).reduce((t, o) => t + o.commissionCents, 0))}
+              hint="vendas entregues direto às clientes"
             />
-            <Stat label="Comissão já repassada" value={formatCents(sales.filter((o) => o.commissionSettled).reduce((t, o) => t + o.commissionCents, 0))} />
+            <Stat label="Comissão já recebida" value={formatCents(sales.filter((o) => o.commissionSettled).reduce((t, o) => t + o.commissionCents, 0))} />
           </div>
           <div className="space-y-3">
             {sales.map((o) => {
@@ -159,10 +160,24 @@ export default function PurchasesPage() {
                     <Badge className={color}>{label}</Badge>
                   </div>
                   <p className="mt-2 text-sm text-zinc-700">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
-                  <p className="mt-2 text-sm">
-                    Sua comissão: <b className="text-emerald-700">{formatCents(o.commissionCents)}</b>
-                    {o.commissionSettled ? " · repassada" : o.status === "DELIVERED" ? " · a receber" : o.status === "CANCELED" ? "" : " · depois da entrega"}
-                  </p>
+                  {o.delivery === "SALON" ? (
+                    <p className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">
+                      <b>Entrega no salão.</b> Cobre <b>{formatCents(o.totalCents)}</b> da cliente, fique com{" "}
+                      <b className="text-emerald-700">{formatCents(o.commissionCents)}</b> e repasse <b>{formatCents(o.netCents)}</b> ao representante
+                      {o.status !== "CANCELED" && o.balanceCents > 0 ? ` (falta ${formatCents(o.balanceCents)})` : o.status !== "CANCELED" ? " (já repassado)" : ""}.
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm">
+                      Entrega direto à cliente · sua comissão: <b className="text-emerald-700">{formatCents(o.commissionCents)}</b>
+                      {o.commissionMethod
+                        ? ` · ${COMMISSION_METHOD[o.commissionMethod]}`
+                        : o.status === "DELIVERED"
+                          ? " · a receber"
+                          : o.status === "CANCELED"
+                            ? ""
+                            : " · depois da entrega"}
+                    </p>
+                  )}
                 </Card>
               );
             })}
