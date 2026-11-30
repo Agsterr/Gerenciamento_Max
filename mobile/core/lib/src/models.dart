@@ -876,6 +876,9 @@ class PlanInfo {
     this.playProductId = '',
     this.managedByPlay = false,
     this.managedByWeb = false,
+    this.webBillingAvailable = false,
+    this.webPriceCents = 0,
+    this.trialEndsAt,
   });
 
   factory PlanInfo.fromJson(Map<String, dynamic> j) {
@@ -894,8 +897,18 @@ class PlanInfo {
       playProductId: j['playProductId'] as String? ?? '',
       managedByPlay: j['managedByPlay'] as bool? ?? false,
       managedByWeb: j['managedByWeb'] as bool? ?? false,
+      webBillingAvailable: j['webBillingAvailable'] as bool? ?? false,
+      webPriceCents: j['webPriceCents'] as int? ?? 0,
+      trialEndsAt: j['trialEndsAt'] as String?,
     );
   }
+
+  /// Assinatura pelo site (Asaas) disponível: usada só na versão instalada fora da loja.
+  final bool webBillingAvailable;
+  final int webPriceCents;
+
+  /// Fim do teste grátis (ISO), para dizer quando vence a primeira cobrança.
+  final String? trialEndsAt;
 
   /// TRIAL, ACTIVE ou EXPIRED.
   final String status;

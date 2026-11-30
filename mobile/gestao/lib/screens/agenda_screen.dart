@@ -14,6 +14,7 @@ import '../background.dart' show markNotified;
 import 'notifications_screen.dart';
 import 'pending_screen.dart';
 import 'subscribe_screen.dart';
+import 'web_plan_screen.dart';
 import '../widgets/api_refresh.dart';
 
 class AgendaScreen extends StatefulWidget {
@@ -368,13 +369,24 @@ class _AgendaScreenState extends State<AgendaScreen> with ApiRefresh {
             ),
             if (_plan != null && (_plan!.status != 'ACTIVE' || _plan!.endingSoon)) PlanBanner(
               _plan!,
-              onSubscribe: widget.session.user.isOwner && AppConfig.storeBuild && _plan!.canSubscribeInStore
-                  ? () async {
-                      final ok = await Navigator.push<bool>(context,
-                          MaterialPageRoute(builder: (_) => SubscribeScreen(session: widget.session, plan: _plan!)));
-                      if (ok == true) _load();
-                    }
-                  : null,
+              // loja: Google Play; instalado por fora: assinatura pelo Asaas
+              onSubscribe: !widget.session.user.isOwner
+                  ? null
+                  : AppConfig.storeBuild
+                      ? (_plan!.canSubscribeInStore
+                          ? () async {
+                              final ok = await Navigator.push<bool>(context,
+                                  MaterialPageRoute(builder: (_) => SubscribeScreen(session: widget.session, plan: _plan!)));
+                              if (ok == true) _load();
+                            }
+                          : null)
+                      : (_plan!.webBillingAvailable
+                          ? () async {
+                              await Navigator.push(context,
+                                  MaterialPageRoute(builder: (_) => WebPlanScreen(session: widget.session, plan: _plan!)));
+                              _load();
+                            }
+                          : null),
             ),
             if (professionals.length > 1)
               SizedBox(

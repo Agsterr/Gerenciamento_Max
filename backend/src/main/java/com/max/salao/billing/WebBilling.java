@@ -12,8 +12,9 @@ public interface WebBilling {
      * pessoa escolhe Pix, boleto ou cartão.
      *
      * @param cpfCnpj documento do titular (obrigatório no Asaas; pode ser nulo se o salão já é cliente lá)
+     * @param firstDue vencimento da primeira cobrança; as seguintes são mensais a partir dele
      */
-    Subscribed subscribe(Salon salon, String ownerName, String ownerEmail, String cpfCnpj);
+    Subscribed subscribe(Salon salon, String ownerName, String ownerEmail, String cpfCnpj, java.time.LocalDate firstDue);
 
     /**
      * Assinatura mensal de outro tipo de cliente (ex.: representante pela loja): cria o cliente se {@code customerId} for

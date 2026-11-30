@@ -97,8 +97,12 @@ class ReferralBillingIntegrationTest {
         String payOrg = "payorg_" + run;
         String pay3 = "pay3_" + run;
         String invoice = "https://www.asaas.com/i/" + run;
+        // em teste grátis: a primeira cobrança vence no fim do teste
+        java.time.LocalDate trialEnd = java.time.LocalDateTime.parse(call(referred.token, get("/api/salon/plan"), null, status().isOk())
+                .get("trialEndsAt").asText()).toLocalDate();
         org.mockito.Mockito.when(web.subscribe(org.mockito.ArgumentMatchers.argThat(sl -> sl != null && sl.getId().equals(referred.id)),
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("12345678909")))
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("12345678909"),
+                org.mockito.ArgumentMatchers.eq(trialEnd)))
                 .thenReturn(new WebBilling.Subscribed(cus, sub, invoice));
         org.mockito.Mockito.when(web.openPaymentUrl(sub)).thenReturn(java.util.Optional.of(invoice));
         assertThat(call(referred.token, get("/api/salon/plan"), null, status().isOk()).get("webBillingAvailable").asBoolean()).isTrue();
@@ -157,7 +161,8 @@ class ReferralBillingIntegrationTest {
 
         // salão sem indicação paga e ninguém ganha comissão
         org.mockito.Mockito.when(web.subscribe(org.mockito.ArgumentMatchers.argThat(sl -> sl != null && sl.getId().equals(organic.id)),
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new WebBilling.Subscribed(cusOrg, subOrg, "https://www.asaas.com/i/org"));
         call(organic.token, post("/api/billing/web/checkout"), Map.of("cpfCnpj", "12345678909"), status().isOk());
         send("PAYMENT_CONFIRMED", payment(payOrg, subOrg, cusOrg, 49.90, java.time.LocalDate.now()));

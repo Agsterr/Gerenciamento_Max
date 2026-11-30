@@ -13,6 +13,7 @@ import 'portfolio_screen.dart';
 import 'promotions_screen.dart';
 import 'reminders_screen.dart';
 import 'subscribe_screen.dart';
+import 'web_plan_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.session});
@@ -45,7 +46,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final s = Salon.fromJson(await _session.api.get('/api/salon') as Map<String, dynamic>);
       PlanInfo? plan;
-      if (_session.user.isOwner && AppConfig.storeBuild) {
+      if (_session.user.isOwner) {
         plan = PlanInfo.fromJson(await _session.api.get('/api/salon/plan') as Map<String, dynamic>);
       }
       if (mounted) {
@@ -267,7 +268,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tile(Icons.local_offer_outlined, 'Pacotes e promoções', () => _open(PromotionsScreen(session: _session))),
                 ]),
               ),
-              if (_plan != null && (_plan!.subscribed || _plan!.canSubscribeInStore)) ...[
+              // instalado fora da loja: assina e cancela pelo Asaas (quem paga pela Play segue no bloco abaixo)
+              if (_plan != null && !AppConfig.storeBuild && !_plan!.managedByPlay && (_plan!.webBillingAvailable || _plan!.managedByWeb)) ...[
+                const SectionTitle('Assinatura'),
+                SoftCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: tile(Icons.workspace_premium_outlined, _plan!.subscribed || _plan!.managedByWeb ? 'Meu plano' : 'Assinar o plano completo',
+                      () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => WebPlanScreen(session: _session, plan: _plan!)));
+                    _load();
+                  }),
+                ),
+              ] else if (_plan != null && (_plan!.subscribed || (AppConfig.storeBuild && _plan!.canSubscribeInStore))) ...[
                 const SectionTitle('Assinatura'),
                 SoftCard(
                   padding: const EdgeInsets.symmetric(vertical: 6),

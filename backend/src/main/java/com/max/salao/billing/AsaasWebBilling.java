@@ -45,7 +45,7 @@ class AsaasWebBilling implements WebBilling {
     }
 
     @Override
-    public Subscribed subscribe(Salon salon, String ownerName, String ownerEmail, String cpfCnpj) {
+    public Subscribed subscribe(Salon salon, String ownerName, String ownerEmail, String cpfCnpj, LocalDate firstDue) {
         String customerId = salon.getAsaasCustomerId() != null ? salon.getAsaasCustomerId()
                 : createCustomer(salon, ownerName, ownerEmail, cpfCnpj);
 
@@ -53,7 +53,7 @@ class AsaasWebBilling implements WebBilling {
         body.put("customer", customerId);
         body.put("billingType", "UNDEFINED");
         body.put("value", BigDecimal.valueOf(props.priceCents(), 2));
-        body.put("nextDueDate", LocalDate.now(clock).plusDays(1).toString());
+        body.put("nextDueDate", firstDue.toString());
         body.put("cycle", "MONTHLY");
         body.put("description", "Mensalidade Salão Max - " + salon.getName());
         body.put("externalReference", "salon:" + salon.getId());

@@ -206,6 +206,11 @@ public class BillingService {
             salon.setAsaasSubscriptionId(null);
         }
         var owner = users.findById(userId);
+        // quem assina durante o teste só paga no fim dele (não perde os dias grátis)
+        LocalDate firstDue = LocalDate.now(clock).plusDays(1);
+        if (plans.status(salon) == com.max.salao.plan.PlanStatus.TRIAL && salon.getTrialEndsAt().toLocalDate().isAfter(firstDue)) {
+            firstDue = salon.getTrialEndsAt().toLocalDate();
+        }
         WebBilling.Subscribed created = web.subscribe(salon, owner.map(u -> u.getName()).orElse(null),
                 owner.map(u -> u.getEmail()).orElse(null), cpfCnpj == null ? null : cpfCnpj.replaceAll("\\D", ""));
         salon.setAsaasCustomerId(created.customerId());

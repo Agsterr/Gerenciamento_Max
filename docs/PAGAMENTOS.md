@@ -8,6 +8,10 @@ Duas formas de a pessoa assinar o Salão Max, as duas gerando o mesmo plano pago
 | **Site** (`/painel/assinatura`, "Meu plano") | Pix, boleto ou cartão, R$ 49,90 | Asaas |
 | **App de gestão na Play Store** | assinatura da loja, R$ 58,90 | Google Play (`docs/PLAY_STORE.md`) |
 
+Quem instala o app de gestão **fora da loja** (APK do site) assina pelo Asaas dentro do app (**Meu plano**), como no site.
+Quem assina pelo site ou por esse app **durante o teste grátis** só paga no fim dele: a primeira cobrança vence no último
+dia do teste e o mês pago conta a partir daí.
+
 O plano vale até o fim do período pago (+1 dia de folga). Cancelar não derruba na hora: o acesso segue até o vencimento.
 Quem assinou pelo app não vê o botão do site, e vice-versa (regra de pagamentos da Google). Não mostre o preço do site
 dentro do app da loja.

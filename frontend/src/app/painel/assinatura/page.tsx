@@ -57,6 +57,9 @@ export default function SubscriptionPage() {
 
   const active = plan.status === "ACTIVE";
   const link = subscribeLink(plan);
+  const canPayHere = !plan.managedByPlay && plan.webBillingAvailable && !(active && plan.managedByWeb);
+  // quem assina durante o teste só paga no fim dele (o servidor usa a mesma regra para o vencimento)
+  const trialEnd = plan.status === "TRIAL" && (plan.daysLeft ?? 0) > 1 ? formatDate(plan.trialEndsAt) : null;
 
   return (
     <>
@@ -84,9 +87,17 @@ export default function SubscriptionPage() {
           <p className="mt-1 text-sm text-zinc-600">Você ainda vê seus dados, mas para cadastrar e receber agendamentos é preciso ativar o plano.</p>
         )}
 
+        {canPayHere && trialEnd && (
+          <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 ring-1 ring-amber-200">
+            {plan.managedByWeb
+              ? `Assinatura criada: a primeira cobrança vence no fim do teste, em ${trialEnd}. No boleto, pague uns dias antes.`
+              : `Assinando agora, você não perde os dias grátis: a primeira cobrança vence só em ${trialEnd}.`}
+          </p>
+        )}
+
         <ErrorMessage message={actionError} />
 
-        {!plan.managedByPlay && plan.webBillingAvailable && !(active && plan.managedByWeb) && (
+        {canPayHere && !plan.managedByWeb && (
           <Field
             label="CPF ou CNPJ do titular da assinatura"
             className="mt-4 max-w-sm"
@@ -99,9 +110,9 @@ export default function SubscriptionPage() {
 
         <div className="mt-4 flex flex-wrap gap-2">
           {plan.managedByPlay && <p className="text-sm text-zinc-600">Seu plano é assinado pela Google Play. Para trocar a forma de pagamento ou cancelar, use a Play Store no celular.</p>}
-          {!plan.managedByPlay && plan.webBillingAvailable && !(active && plan.managedByWeb) && (
+          {canPayHere && (
             <Button disabled={busy} onClick={subscribe}>
-              {busy ? "Abrindo..." : active ? "Renovar pelo site" : "Assinar pelo site"}
+              {busy ? "Abrindo..." : plan.managedByWeb ? "Abrir a cobrança" : active ? "Renovar pelo site" : "Assinar pelo site"}
             </Button>
           )}
           {plan.managedByWeb && (

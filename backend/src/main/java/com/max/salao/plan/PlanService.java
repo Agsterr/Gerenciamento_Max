@@ -37,7 +37,7 @@ public class PlanService {
                            Usage professionals, Usage services, Usage customers,
                            String contactWhatsapp, String contactEmail, Usage photos,
                            boolean billingAvailable, String playProductId, boolean managedByPlay,
-                           boolean webBillingAvailable, boolean managedByWeb) {
+                           boolean webBillingAvailable, boolean managedByWeb, int webPriceCents) {
     }
 
     private final SalonService salons;
@@ -99,7 +99,7 @@ public class PlanService {
                 cfg.billingEnabled() || s.isBillingPreview(), cfg.playProductId(), s.getPlayPurchaseToken() != null,
                 // assinar pelo site: só no site (a versão da loja usa a Play) e com o Asaas configurado
                 asaas.configured() && !AppChannel.isStoreApp() && s.getPlayPurchaseToken() == null,
-                s.getAsaasSubscriptionId() != null);
+                s.getAsaasSubscriptionId() != null, asaas.priceCents());
     }
 
     private static int photoLimit(PlanStatus status, PlatformSettings.Values cfg) {

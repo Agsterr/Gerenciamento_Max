@@ -498,6 +498,7 @@ export type PlanInfo = {
   /** Assinar pelo site (Pix, boleto ou cartão): só no site e com o Asaas configurado. */
   webBillingAvailable: boolean;
   managedByWeb: boolean;
+  webPriceCents?: number;
 };
 
 /** Condições do teste grátis (página de cadastro) e configuração da plataforma. */
