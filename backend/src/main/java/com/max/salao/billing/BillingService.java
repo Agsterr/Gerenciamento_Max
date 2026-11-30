@@ -212,7 +212,7 @@ public class BillingService {
             firstDue = salon.getTrialEndsAt().toLocalDate();
         }
         WebBilling.Subscribed created = web.subscribe(salon, owner.map(u -> u.getName()).orElse(null),
-                owner.map(u -> u.getEmail()).orElse(null), cpfCnpj == null ? null : cpfCnpj.replaceAll("\\D", ""));
+                owner.map(u -> u.getEmail()).orElse(null), cpfCnpj == null ? null : cpfCnpj.replaceAll("\\D", ""), firstDue);
         salon.setAsaasCustomerId(created.customerId());
         salon.setAsaasSubscriptionId(created.subscriptionId());
         salonRepository.save(salon);

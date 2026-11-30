@@ -82,7 +82,7 @@ class AsaasWebBillingTest {
 
     @Test
     void createsCustomerAndMonthlySubscriptionAndReturnsTheFirstInvoiceUrl() throws Exception {
-        WebBilling.Subscribed s = client.subscribe(salon(), "Maria", "maria@teste.com", "123.456.789-09");
+        WebBilling.Subscribed s = client.subscribe(salon(), "Maria", "maria@teste.com", "123.456.789-09", java.time.LocalDate.of(2026, 10, 29));
         assertThat(s.customerId()).isEqualTo("cus_9");
         assertThat(s.subscriptionId()).isEqualTo("sub_9");
         assertThat(s.url()).isEqualTo("https://www.asaas.com/i/abc");
@@ -106,13 +106,13 @@ class AsaasWebBillingTest {
     void reusesAnExistingCustomerAndRefusesWithoutADocument() {
         Salon known = salon();
         known.setAsaasCustomerId("cus_existente");
-        client.subscribe(known, "Maria", "maria@teste.com", null);
+        client.subscribe(known, "Maria", "maria@teste.com", null, java.time.LocalDate.of(2026, 10, 29));
         assertThat(requests).noneMatch(r -> r.startsWith("POST /v3/customers"));
 
-        assertThatThrownBy(() -> client.subscribe(salon(), "Maria", "maria@teste.com", "123"))
+        assertThatThrownBy(() -> client.subscribe(salon(), "Maria", "maria@teste.com", "123", java.time.LocalDate.of(2026, 10, 29)))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("CPF ou CNPJ");
         // o Asaas recusou o documento: a mensagem dele chega para a pessoa
-        assertThatThrownBy(() -> client.subscribe(salon(), "Maria", "maria@teste.com", "000.000.000-00"))
+        assertThatThrownBy(() -> client.subscribe(salon(), "Maria", "maria@teste.com", "000.000.000-00", java.time.LocalDate.of(2026, 10, 29)))
                 .isInstanceOf(BusinessException.class).hasMessage("CPF/CNPJ inválido");
     }
 
@@ -129,7 +129,7 @@ class AsaasWebBillingTest {
     @Test
     void refusesWhenNotConfigured() {
         AsaasWebBilling off = new AsaasWebBilling(new AsaasProperties("", "", null, null, ""), json, Clock.systemUTC());
-        assertThatThrownBy(() -> off.subscribe(salon(), "Maria", "m@t.com", "12345678909"))
+        assertThatThrownBy(() -> off.subscribe(salon(), "Maria", "m@t.com", "12345678909", java.time.LocalDate.of(2026, 10, 29)))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("configurado");
     }
 }

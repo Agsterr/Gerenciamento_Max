@@ -111,7 +111,8 @@ class ReferralBillingIntegrationTest {
         assertThat(call(referred.token, post("/api/billing/web/checkout"), Map.of("cpfCnpj", "123.456.789-09"), status().isOk())
                 .get("url").asText()).isEqualTo(invoice);
         org.mockito.Mockito.verify(web, org.mockito.Mockito.times(1)).subscribe(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
         assertThat(jdbc.queryForObject("select asaas_subscription_id from salon where id = ?", String.class, referred.id)).isEqualTo(sub);
         call(referred.token, post("/api/billing/web/cancel"), null, status().isOk());
         org.mockito.Mockito.verify(web).cancelSubscription(sub);
