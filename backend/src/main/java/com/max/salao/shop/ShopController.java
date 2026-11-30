@@ -128,6 +128,27 @@ public class ShopController {
         return shop.setDelivery(rep(jwt), id, req.delivery());
     }
 
+    /** Acertos com cada salão: quanto deve, comissões a repassar e a diferença. */
+    @GetMapping("/api/representative/shop/accounts")
+    public List<ShopService.Account> accounts(@AuthenticationPrincipal Jwt jwt) {
+        return shop.accounts(rep(jwt));
+    }
+
+    /** Abate as comissões em aberto no que o salão deve. */
+    @PostMapping("/api/representative/shop/accounts/{salonId}/offset")
+    public ShopService.Account offset(@AuthenticationPrincipal Jwt jwt, @PathVariable Long salonId) {
+        return shop.offsetCommissions(rep(jwt), salonId);
+    }
+
+    public record ReceiveRequest(int amountCents, String method) {
+    }
+
+    /** Pagamento único do salão, distribuído nos pedidos em aberto do mais antigo ao mais novo. */
+    @PostMapping("/api/representative/shop/accounts/{salonId}/payments")
+    public ShopService.Account receive(@AuthenticationPrincipal Jwt jwt, @PathVariable Long salonId, @RequestBody ReceiveRequest req) {
+        return shop.receiveFromSalon(rep(jwt), salonId, req.amountCents(), req.method());
+    }
+
     /** Relatório da loja no período (padrão: mês atual). Datas no formato 2026-11-01. */
     @GetMapping("/api/representative/shop/report")
     public ShopService.Report report(@AuthenticationPrincipal Jwt jwt,
@@ -206,6 +227,12 @@ public class ShopController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void showcase(@PathVariable Long id, @RequestBody ShowcaseRequest req) {
         shop.setShowcase(TenantContext.get(), id, req.on());
+    }
+
+    /** Acerto do salão com cada vendedor. */
+    @GetMapping("/api/shop/accounts")
+    public List<ShopService.Account> salonAccounts() {
+        return shop.salonAccounts(TenantContext.get());
     }
 
     /** Relatório do salão no período (padrão: mês atual), por vendedor. */

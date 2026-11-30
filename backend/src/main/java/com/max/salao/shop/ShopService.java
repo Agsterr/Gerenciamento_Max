@@ -487,6 +487,138 @@ public class ShopService {
         return new ReportSalon(id, name, (int) v[0], v[1], (int) v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[10], v[11], v[12]);
     }
 
+    /** Pedido em aberto no extrato do acerto. */
+    public record AccountLine(Long orderId, String kind, String description, LocalDateTime createdAt, long amountCents) {
+    }
+
+    /**
+     * Acerto com um salão: quanto ele deve ao representante, quanto o representante deve a ele em comissões de vendas
+     * entregues direto às clientes, e a diferença ({@code netCents} positivo = o salão paga; negativo = o representante paga).
+     */
+    public record Account(Long salonId, String salonName, String phone, long owesYouCents, long youOweCents, long netCents,
+                          List<AccountLine> debts, List<AccountLine> commissions) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<Account> accounts(long repId) {
+        List<OrderView> all = orders("o.representative_id = ?", new Object[] {repId});
+        Map<Long, List<OrderView>> bySalon = new LinkedHashMap<>();
+        for (OrderView o : all) {
+            bySalon.computeIfAbsent(o.salonId(), k -> new ArrayList<>()).add(o);
+        }
+        List<Account> out = new ArrayList<>();
+        for (Map.Entry<Long, List<OrderView>> e : bySalon.entrySet()) {
+            Account a = account(e.getKey(), e.getValue());
+            if (a.owesYouCents() != 0 || a.youOweCents() != 0) {
+                out.add(a);
+            }
+        }
+        out.sort(java.util.Comparator.comparing((Account a) -> Math.abs(a.netCents())).reversed());
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public Account account(long repId, long salonId) {
+        return account(salonId, orders("o.representative_id = ? and o.salon_id = ?", new Object[] {repId, salonId}));
+    }
+
+    private Account account(long salonId, List<OrderView> list) {
+        List<AccountLine> debts = new ArrayList<>();
+        List<AccountLine> commissions = new ArrayList<>();
+        String name = null;
+        for (OrderView o : list.stream().sorted(java.util.Comparator.comparing(OrderView::createdAt)).toList()) {
+            name = o.salonName();
+            if ("CANCELED".equals(o.status())) {
+                continue;
+            }
+            String items = o.items().stream().map(i -> i.quantity() + " × " + i.name()).collect(Collectors.joining(", "));
+            boolean owed = "SALON".equals(o.origin()) || "SALON".equals(o.delivery());
+            if (owed && o.balanceCents() > 0) {
+                debts.add(new AccountLine(o.id(), "SALON".equals(o.origin()) ? "Compra do salão" : "Venda entregue no salão (" + nz(o.contactName()) + ")",
+                        items, o.createdAt(), o.balanceCents()));
+            }
+            if ("CUSTOMER".equals(o.origin()) && "DIRECT".equals(o.delivery()) && "DELIVERED".equals(o.status()) && !o.commissionSettled()) {
+                commissions.add(new AccountLine(o.id(), "Comissão da venda a " + nz(o.contactName()), items, o.createdAt(), o.commissionCents()));
+            }
+        }
+        long owes = debts.stream().mapToLong(AccountLine::amountCents).sum();
+        long youOwe = commissions.stream().mapToLong(AccountLine::amountCents).sum();
+        List<String> phones = jdbc.query("select phone from salon where id = ?", (rs, i) -> rs.getString(1), salonId);
+        String phone = phones.isEmpty() ? null : phones.get(0); // telefone pode ser nulo: nada de Optional aqui
+        if (name == null) {
+            name = jdbc.query("select name from salon where id = ?", (rs, i) -> rs.getString(1), salonId).stream().findFirst().orElse("");
+        }
+        return new Account(salonId, name, phone, owes, youOwe, owes - youOwe, debts, commissions);
+    }
+
+    /**
+     * Abate as comissões em aberto do salão no que ele deve, da mais antiga para a mais nova, enquanto a dívida cobrir.
+     * O que sobrar fica para acertar em dinheiro.
+     */
+    @Transactional
+    public Account offsetCommissions(long repId, long salonId) {
+        Account a = account(repId, salonId);
+        if (a.commissions().isEmpty()) {
+            throw new BusinessException("Não há comissão em aberto com este salão");
+        }
+        int done = 0;
+        for (AccountLine c : a.commissions()) {
+            if (salonDebtTo(repId, salonId) < c.amountCents()) {
+                break;
+            }
+            settleCommission(repId, c.orderId(), "DISCOUNT");
+            done++;
+        }
+        if (done == 0) {
+            throw new BusinessException("O que o salão deve não cobre nenhuma comissão. Acerte em dinheiro.");
+        }
+        return account(repId, salonId);
+    }
+
+    /** Pagamento único do salão (ex.: o acerto do mês): dá baixa nos pedidos em aberto, do mais antigo para o mais novo. */
+    @Transactional
+    public Account receiveFromSalon(long repId, long salonId, int amountCents, String method) {
+        if (amountCents <= 0) {
+            throw new BusinessException("Informe o valor recebido");
+        }
+        long owed = salonDebtTo(repId, salonId);
+        if (amountCents > owed) {
+            throw new BusinessException("O valor passa do que o salão deve (" + money(owed) + ")");
+        }
+        String m = blank(method) == null ? "Outro" : method.trim();
+        long left = amountCents;
+        for (OrderView open : debtOrders(repId, salonId)) {
+            if (left <= 0) {
+                break;
+            }
+            long part = Math.min(left, open.balanceCents());
+            jdbc.update("insert into shop_payment (order_id, amount_cents, method, note) values (?,?,?,?)", open.id(), part, m, "Acerto do salão");
+            jdbc.update("update shop_order set updated_at = ? where id = ?", now(), open.id());
+            left -= part;
+        }
+        return account(repId, salonId);
+    }
+
+    /** Salão: o acerto com cada vendedor (o que deve, a comissão que tem a receber e a diferença). */
+    @Transactional(readOnly = true)
+    public List<Account> salonAccounts(long salonId) {
+        List<OrderView> all = orders("o.salon_id = ?", new Object[] {salonId});
+        Map<Long, List<OrderView>> byVendor = new LinkedHashMap<>();
+        for (OrderView o : all) {
+            byVendor.computeIfAbsent(o.vendorId(), k -> new ArrayList<>()).add(o);
+        }
+        List<Account> out = new ArrayList<>();
+        for (Map.Entry<Long, List<OrderView>> e : byVendor.entrySet()) {
+            Account a = account(salonId, e.getValue());
+            if (a.owesYouCents() != 0 || a.youOweCents() != 0) {
+                String vendor = e.getValue().get(0).vendorName();
+                // o representante não tem telefone cadastrado: o contato é pelo próprio pedido
+                out.add(new Account(e.getKey(), vendor, null, a.owesYouCents(), a.youOweCents(), a.netCents(), a.debts(), a.commissions()));
+            }
+        }
+        return out;
+    }
+
     private OrderView ownOrder(long repId, long orderId) {
         List<OrderView> l = orders("o.id = ? and o.representative_id = ?", new Object[] {orderId, repId});
         if (l.isEmpty()) {

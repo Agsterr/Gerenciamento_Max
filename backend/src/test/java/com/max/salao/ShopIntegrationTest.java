@@ -310,6 +310,49 @@ class ShopIntegrationTest {
         call(rep.token(), get("/api/shop/report"), null, status().isForbidden());
     }
 
+    @Test
+    void accountsShowWhatEachSalonOwesAndOffsetCommissionsAndReceiveOnePayment() throws Exception {
+        Rep rep = representative("Rui Vendas");
+        Salon salon = salon(rep.code());
+        long kit = call(rep.token(), post("/api/representative/shop/products"), Map.of("name", "Kit", "costCents", 5000,
+                "suggestedCents", 8000, "active", true), status().isCreated()).get("id").asLong();
+        call(salon.token(), put("/api/shop/products/" + kit + "/showcase"), Map.of("on", true), status().isNoContent());
+        // o salão compra 2 kits para consumo (deve R$ 100) e vende 1 à cliente, entregue direto (comissão R$ 30)
+        call(salon.token(), post("/api/shop/orders"), order(kit, 2, "Centro"), status().isCreated());
+        long sale = call(null, post("/api/public/salons/" + salon.slug() + "/shop-orders"), Map.of("items",
+                List.of(Map.of("productId", kit, "quantity", 1)), "name", "Cris", "phone", "11966665555", "neighborhood", "Centro"),
+                status().isCreated()).at("/ids/0").asLong();
+        call(rep.token(), put("/api/representative/shop/orders/" + sale + "/status"), Map.of("status", "SHIPPED"), status().isOk());
+        call(rep.token(), put("/api/representative/shop/orders/" + sale + "/status"), Map.of("status", "DELIVERED"), status().isOk());
+
+        JsonNode acc = call(rep.token(), get("/api/representative/shop/accounts"), null, status().isOk()).get(0);
+        assertThat(acc.get("owesYouCents").asLong()).isEqualTo(10000);
+        assertThat(acc.get("youOweCents").asLong()).isEqualTo(3000);
+        assertThat(acc.get("netCents").asLong()).isEqualTo(7000);
+        assertThat(acc.get("debts")).hasSize(1);
+        assertThat(acc.get("commissions")).hasSize(1);
+        long salonId = acc.get("salonId").asLong();
+
+        // o salão vê o mesmo acerto, do lado dele
+        JsonNode mine = call(salon.token(), get("/api/shop/accounts"), null, status().isOk()).get(0);
+        assertThat(mine.get("salonName").asText()).isEqualTo("Rui");
+        assertThat(mine.get("netCents").asLong()).isEqualTo(7000);
+
+        // abater as comissões: sobra R$ 70 para o salão pagar
+        acc = call(rep.token(), post("/api/representative/shop/accounts/" + salonId + "/offset"), null, status().isOk());
+        assertThat(acc.get("owesYouCents").asLong()).isEqualTo(7000);
+        assertThat(acc.get("youOweCents").asLong()).isZero();
+        call(rep.token(), post("/api/representative/shop/accounts/" + salonId + "/offset"), null, status().isUnprocessableEntity());
+
+        // um pagamento só zera o acerto; valor maior que a dívida é recusado
+        call(rep.token(), post("/api/representative/shop/accounts/" + salonId + "/payments"), Map.of("amountCents", 9000, "method", "Pix"),
+                status().isUnprocessableEntity());
+        acc = call(rep.token(), post("/api/representative/shop/accounts/" + salonId + "/payments"), Map.of("amountCents", 7000, "method", "Pix"),
+                status().isOk());
+        assertThat(acc.get("netCents").asLong()).isZero();
+        assertThat(call(rep.token(), get("/api/representative/shop/accounts"), null, status().isOk())).isEmpty();
+    }
+
     private Map<String, Object> order(long productId, int qty, String neighborhood) {
         return Map.of("items", List.of(Map.of("productId", productId, "quantity", qty)), "contactName", "Dona Rita", "neighborhood", neighborhood);
     }

@@ -5,7 +5,7 @@ import { Button, Card, ErrorMessage } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useAuth } from "@/lib/auth";
 import { formatCents } from "@/lib/format";
-import type { RepDashboard } from "@/lib/types";
+import type { RepDashboard, ShopAccount } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useCopy } from "./shared";
 
@@ -14,6 +14,8 @@ export default function RepresentativeHome() {
   const { user } = useAuth();
   const { data: d, error } = useApi<RepDashboard>("/api/representative/me");
   const { copied, copy } = useCopy();
+  // acertos da loja (só aparece se houver valores em aberto; sem loja ativa a lista vem vazia ou dá erro e não mostra nada)
+  const { data: accounts } = useApi<ShopAccount[]>("/api/representative/shop/accounts");
 
   if (error) return <ErrorMessage message={error} />;
   if (!d) return <p className="text-center text-zinc-500">Carregando...</p>;
@@ -52,6 +54,29 @@ export default function RepresentativeHome() {
           <p className="mt-1 text-xs text-zinc-500">todo mês que ele pagar</p>
         </Link>
       </div>
+
+      {accounts && accounts.length > 0 && (
+        <Link href="/representante/loja?aba=acertos" className="block">
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-extrabold text-brand-ink">Acertos da loja</p>
+              <span className="inline-flex items-center gap-1 text-sm font-bold text-brand-rose">
+                Ver cada salão <Icon name="arrow" className="h-4 w-4" />
+              </span>
+            </div>
+            <ul className="mt-2 divide-y divide-zinc-100 text-sm">
+              {accounts.slice(0, 4).map((a) => (
+                <li key={a.salonId} className="flex justify-between gap-3 py-1.5">
+                  <span className="truncate">{a.salonName}</span>
+                  <span className={`shrink-0 font-bold ${a.netCents > 0 ? "text-emerald-700" : a.netCents < 0 ? "text-amber-700" : "text-zinc-500"}`}>
+                    {a.netCents > 0 ? `receber ${formatCents(a.netCents)}` : a.netCents < 0 ? `pagar ${formatCents(-a.netCents)}` : "ok"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </Link>
+      )}
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">

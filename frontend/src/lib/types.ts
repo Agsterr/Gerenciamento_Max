@@ -691,3 +691,21 @@ export type ShopPlan = {
 export type RepInvite = { id: number; salonName: string; status: string; blockedByOther: boolean; message: string; createdAt: string };
 
 export type SalonInvite = { id: number; representativeName: string; status: string; replacesCurrent: boolean; createdAt: string };
+
+/** Linha do extrato do acerto (pedido em aberto ou comissão a repassar). */
+export type ShopAccountLine = { orderId: number; kind: string; description: string; createdAt: string; amountCents: number };
+
+/**
+ * Acerto entre representante e salão. Do lado do representante: owesYou = o salão deve a ele, youOwe = ele deve ao salão
+ * (comissões). Do lado do salão (salonName = nome do vendedor): owesYou = o salão deve ao vendedor, youOwe = o vendedor deve ao salão.
+ */
+export type ShopAccount = {
+  salonId: number;
+  salonName: string;
+  phone: string | null;
+  owesYouCents: number;
+  youOweCents: number;
+  netCents: number;
+  debts: ShopAccountLine[];
+  commissions: ShopAccountLine[];
+};

@@ -20,6 +20,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   List<ShopOrder> _orders = [];
   List<ShopOrder> _sales = [];
   Map<String, dynamic>? _balance;
+  List<Map<String, dynamic>> _accounts = [];
   bool _loaded = false;
   String? _error;
   int? _vendor;
@@ -44,6 +45,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     _orders = [for (final o in (data['orders'] as List? ?? const [])) ShopOrder.fromJson(o as Map<String, dynamic>)];
     _sales = [for (final o in (data['sales'] as List? ?? const [])) ShopOrder.fromJson(o as Map<String, dynamic>)];
     _balance = data['balance'] as Map<String, dynamic>?;
+    _accounts = [for (final a in (data['accounts'] as List? ?? const [])) (a as Map).cast<String, dynamic>()];
   }
 
   Future<void> _load() async {
@@ -52,6 +54,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         'orders': await _api.get('/api/shop/orders'),
         'sales': await _api.get('/api/shop/customer-orders'),
         'balance': await _api.get('/api/shop/balance'),
+        'accounts': await _api.get('/api/shop/accounts'),
       };
       await LocalCache.write('$_key:purchases', data);
       if (!mounted) return;
@@ -97,6 +100,18 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             if (!_loaded && _orders.isEmpty && _error == null)
               const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
+            if (_accounts.isNotEmpty) ...[
+              SoftCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Acerto com cada vendedor', style: text.titleMedium),
+                  const SizedBox(height: 2),
+                  Text('O que você deve, a comissão que o vendedor te deve e quanto fica para acertar.',
+                      style: text.bodySmall?.copyWith(color: Brand.muted)),
+                  for (final a in _accounts) _AccountRow(a),
+                ]),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (_balance != null)
               Row(children: [
                 Expanded(child: _Stat('Falta pagar', cents((_balance!['owedCents'] as num).toInt()), color: Brand.rose)),
@@ -297,6 +312,39 @@ class _OrderCard extends StatelessWidget {
           ],
         ]),
       ),
+    );
+  }
+}
+
+/// Uma linha do acerto: vendedor, o que o salão deve, a comissão a receber e o resultado.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow(this.a);
+
+  final Map<String, dynamic> a;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    int c(String k) => (a[k] as num?)?.toInt() ?? 0;
+    final net = c('netCents');
+    final (label, color) = net > 0
+        ? ('Você paga ${cents(net)}', Brand.rose)
+        : net < 0
+            ? ('Você recebe ${cents(-net)}', Brand.success)
+            : ('Tudo certo', Brand.muted);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(a['salonName'] as String? ?? '', style: text.titleSmall)),
+          Text(label, style: text.titleSmall?.copyWith(color: color)),
+        ]),
+        Text(
+          'Você deve ${cents(c('owesYouCents'))}'
+          '${c('youOweCents') > 0 ? ' · comissão a receber ${cents(c('youOweCents'))}' : ''}',
+          style: text.bodySmall?.copyWith(color: Brand.muted),
+        ),
+      ]),
     );
   }
 }

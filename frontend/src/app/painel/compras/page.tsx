@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, PageHeader, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatCents, formatDateTime, SHOP_STATUS, COMMISSION_METHOD } from "@/lib/format";
-import type { ShopOrder } from "@/lib/types";
+import type { ShopAccount, ShopOrder } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 const STEPS = ["PENDING", "PREPARING", "SHIPPED", "DELIVERED"] as const;
@@ -14,6 +14,7 @@ const STEPS = ["PENDING", "PREPARING", "SHIPPED", "DELIVERED"] as const;
 export default function PurchasesPage() {
   const { data: orders, error, reload } = useApi<ShopOrder[]>("/api/shop/orders");
   const { data: sales } = useApi<ShopOrder[]>("/api/shop/customer-orders");
+  const { data: accounts } = useApi<ShopAccount[]>("/api/shop/accounts");
   const { data: balance, reload: reloadBalance } = useApi<{ owedCents: number; paidCents: number; vendors: { vendorId: number; vendorName: string; owedCents: number; paidCents: number }[] }>("/api/shop/balance");
   const [vendor, setVendor] = useState<number | null>(null);
   const [msg, setMsg] = useState<string>();
@@ -41,6 +42,32 @@ export default function PurchasesPage() {
           </Link>
         </div>
       </PageHeader>
+      {accounts && accounts.length > 0 && (
+        <Card className="mb-4">
+          <h2 className="text-lg font-extrabold text-brand-ink">Acerto com cada vendedor</h2>
+          <p className="mb-2 text-sm text-zinc-600">O que você deve, a comissão que o vendedor te deve e quanto fica para acertar.</p>
+          <div className="divide-y divide-zinc-100">
+            {accounts.map((a) => (
+              <div key={a.salonId} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                <div>
+                  <p className="font-extrabold text-brand-ink">{a.salonName}</p>
+                  <p className="text-zinc-600">
+                    Você deve {formatCents(a.owesYouCents)}
+                    {a.youOweCents > 0 && <> · comissão a receber {formatCents(a.youOweCents)}</>}
+                  </p>
+                </div>
+                <p
+                  className={`rounded-xl px-3 py-1.5 font-extrabold ${
+                    a.netCents > 0 ? "bg-rose-50 text-brand-rose" : a.netCents < 0 ? "bg-emerald-50 text-emerald-800" : "bg-zinc-100 text-zinc-600"
+                  }`}
+                >
+                  {a.netCents > 0 ? `Você paga ${formatCents(a.netCents)}` : a.netCents < 0 ? `Você recebe ${formatCents(-a.netCents)}` : "Tudo certo"}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       {balance && (
         <div className="mb-4 grid grid-cols-2 gap-3">
           <Stat label="Falta pagar" value={formatCents(balance.owedCents)} hint="pedidos não cancelados menos o que já foi pago" />

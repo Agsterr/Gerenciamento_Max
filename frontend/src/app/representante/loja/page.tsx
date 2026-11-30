@@ -4,14 +4,19 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, Select, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { ShopReportView } from "@/components/ShopReportView";
 import { formatCents, formatDate, formatDateTime, parseCents, COMMISSION_METHOD, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
-import type { ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
+import type { ShopAccount, ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 /** Loja do representante: produtos e equipamentos que ele oferece aos salões indicados e os pedidos deles. */
 export default function RepShopPage() {
-  const [tab, setTab] = useState<"orders" | "products" | "report">("orders");
+  const [tab, setTab] = useState<"orders" | "accounts" | "products" | "report">("orders");
+  useEffect(() => {
+    // atalho do Início: /representante/loja?aba=acertos
+    if (new URLSearchParams(window.location.search).get("aba") === "acertos") setTab("accounts");
+  }, []);
 
   return (
     <>
@@ -20,10 +25,11 @@ export default function RepShopPage() {
           <p className="mt-1 text-zinc-600">Seus produtos e os pedidos dos salões que você indicou.</p>
         </div>
         <PlanCard />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {(
             [
               ["orders", "Pedidos"],
+              ["accounts", "Acertos"],
               ["products", "Produtos"],
               ["report", "Relatório"],
             ] as const
@@ -31,13 +37,13 @@ export default function RepShopPage() {
             <button
               key={k}
               onClick={() => setTab(k)}
-              className={`rounded-xl px-4 py-2 text-sm font-bold ${tab === k ? "bg-brand text-white shadow-glow" : "bg-white text-brand-muted ring-1 ring-zinc-200"}`}
+              className={`rounded-xl px-3.5 py-2 text-sm font-bold ${tab === k ? "bg-brand text-white shadow-glow" : "bg-white text-brand-muted ring-1 ring-zinc-200"}`}
             >
               {label}
             </button>
           ))}
         </div>
-        {tab === "orders" ? <Orders /> : tab === "products" ? <Products /> : <ShopReportView who="rep" />}
+        {tab === "orders" ? <Orders /> : tab === "accounts" ? <Accounts /> : tab === "products" ? <Products /> : <ShopReportView who="rep" />}
     </>
   );
 }
@@ -692,3 +698,200 @@ function CommissionActions({ order: o, onSettle }: { order: ShopOrder; onSettle:
   );
 }
 
+
+// ---------------------------------------------------------------- acertos
+
+/** Texto do extrato para mandar à cabeleireira pelo WhatsApp. */
+function statement(a: ShopAccount, vendor: string) {
+  const lines = [`Olá! Segue o acerto da loja com ${vendor}:`, ""];
+  if (a.debts.length) {
+    lines.push("*Pedidos em aberto*");
+    a.debts.forEach((d) => lines.push(`#${d.orderId} ${formatDate(d.createdAt)} · ${d.kind}: ${d.description} — ${formatCents(d.amountCents)}`));
+    lines.push(`Total: ${formatCents(a.owesYouCents)}`, "");
+  }
+  if (a.commissions.length) {
+    lines.push("*Suas comissões a receber*");
+    a.commissions.forEach((c) => lines.push(`#${c.orderId} ${formatDate(c.createdAt)} · ${c.kind} — ${formatCents(c.amountCents)}`));
+    lines.push(`Total: ${formatCents(a.youOweCents)}`, "");
+  }
+  lines.push(
+    a.netCents > 0
+      ? `*Acerto: você me paga ${formatCents(a.netCents)}*${a.youOweCents > 0 ? " (já descontadas as suas comissões)" : ""}`
+      : a.netCents < 0
+        ? `*Acerto: eu te pago ${formatCents(-a.netCents)}*`
+        : "*Tudo certo: nada a pagar.*",
+  );
+  return lines.join("\n");
+}
+
+/** Acertos com cada salão: quanto deve, comissões a repassar, a diferença e as ações para fechar a conta. */
+function Accounts() {
+  const { user } = useAuth();
+  const { data: accounts, error, reload } = useApi<ShopAccount[]>("/api/representative/shop/accounts");
+  const [open, setOpen] = useState<number>();
+  const [paying, setPaying] = useState<ShopAccount>();
+  const [msg, setMsg] = useState<string>();
+
+  async function offset(a: ShopAccount) {
+    setMsg(undefined);
+    try {
+      await api.post(`/api/representative/shop/accounts/${a.salonId}/offset`);
+      reload();
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+
+  const owes = accounts?.reduce((t, a) => t + a.owesYouCents, 0) ?? 0;
+  const youOwe = accounts?.reduce((t, a) => t + a.youOweCents, 0) ?? 0;
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-zinc-600">
+        Cada salão separado: o que ele te deve (compras e vendas entregues no salão), o que você deve a ele (comissões das vendas que você
+        entregou direto às clientes) e o valor do acerto.
+      </p>
+      <ErrorMessage message={error ?? msg} />
+      {accounts && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Stat label="Salões te devem" value={formatCents(owes)} />
+          <Stat label="Você deve (comissões)" value={formatCents(youOwe)} />
+          <div className="col-span-2 sm:col-span-1">
+            <Stat label="Saldo a receber" value={formatCents(owes - youOwe)} />
+          </div>
+        </div>
+      )}
+      {accounts && accounts.length === 0 && <Empty>Tudo acertado. Nenhum salão com valores em aberto.</Empty>}
+      {accounts?.map((a) => (
+        <Card key={a.salonId}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <p className="text-lg font-extrabold text-brand-ink">{a.salonName}</p>
+            <p
+              className={`rounded-xl px-3 py-1.5 text-sm font-extrabold ${
+                a.netCents > 0 ? "bg-emerald-50 text-emerald-800" : a.netCents < 0 ? "bg-amber-50 text-amber-900" : "bg-zinc-100 text-zinc-600"
+              }`}
+            >
+              {a.netCents > 0 ? `Acerto: receber ${formatCents(a.netCents)}` : a.netCents < 0 ? `Acerto: pagar ${formatCents(-a.netCents)}` : "Tudo certo"}
+            </p>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
+            <div className="rounded-xl bg-zinc-50 px-3 py-2">
+              <p className="text-zinc-500">Deve a você</p>
+              <p className="font-extrabold">{formatCents(a.owesYouCents)}</p>
+              <p className="text-xs text-zinc-500">{a.debts.length} pedido(s) em aberto</p>
+            </div>
+            <div className="rounded-xl bg-zinc-50 px-3 py-2">
+              <p className="text-zinc-500">Você deve (comissões)</p>
+              <p className="font-extrabold">{formatCents(a.youOweCents)}</p>
+              <p className="text-xs text-zinc-500">{a.commissions.length} venda(s) entregue(s) direto</p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {a.youOweCents > 0 && a.owesYouCents > 0 && (
+              <Button size="sm" onClick={() => offset(a)}>
+                Abater comissões da dívida
+              </Button>
+            )}
+            {a.owesYouCents > 0 && (
+              <Button size="sm" variant="secondary" onClick={() => setPaying(a)}>
+                Receber pagamento
+              </Button>
+            )}
+            {a.phone && (
+              <a
+                href={whatsappLink(a.phone, statement(a, user?.name ?? "o seu fornecedor"))}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl bg-emerald-600 px-2.5 py-1 text-sm font-bold text-white"
+              >
+                Mandar extrato no WhatsApp
+              </a>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setOpen(open === a.salonId ? undefined : a.salonId)}>
+              {open === a.salonId ? "Esconder extrato" : "Ver extrato"}
+            </Button>
+          </div>
+          {open === a.salonId && (
+            <div className="mt-3 space-y-3 text-sm">
+              {a.debts.length > 0 && (
+                <div>
+                  <p className="font-bold text-brand-ink">Pedidos em aberto</p>
+                  <ul className="divide-y divide-zinc-100">
+                    {a.debts.map((d) => (
+                      <li key={d.orderId} className="flex justify-between gap-3 py-1.5">
+                        <span className="min-w-0">
+                          #{d.orderId} · {formatDate(d.createdAt)} · <b>{d.kind}</b>
+                          <span className="block text-xs text-zinc-500">{d.description}</span>
+                        </span>
+                        <span className="shrink-0 font-semibold">{formatCents(d.amountCents)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {a.commissions.length > 0 && (
+                <div>
+                  <p className="font-bold text-brand-ink">Comissões a repassar</p>
+                  <ul className="divide-y divide-zinc-100">
+                    {a.commissions.map((c) => (
+                      <li key={c.orderId} className="flex justify-between gap-3 py-1.5">
+                        <span className="min-w-0">
+                          #{c.orderId} · {formatDate(c.createdAt)} · {c.kind}
+                          <span className="block text-xs text-zinc-500">{c.description}</span>
+                        </span>
+                        <span className="shrink-0 font-semibold">{formatCents(c.amountCents)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      ))}
+      {paying && <ReceiveModal account={paying} onClose={() => setPaying(undefined)} onDone={() => { setPaying(undefined); reload(); }} />}
+    </div>
+  );
+}
+
+/** Pagamento único do salão: o valor dá baixa nos pedidos em aberto, do mais antigo para o mais novo. */
+function ReceiveModal({ account: a, onClose, onDone }: { account: ShopAccount; onClose: () => void; onDone: () => void }) {
+  const [amount, setAmount] = useState((Math.max(a.netCents, 0) / 100 || a.owesYouCents / 100).toFixed(2).replace(".", ","));
+  const [method, setMethod] = useState("Pix");
+  const [error, setError] = useState<string>();
+  return (
+    <Modal open title={`Receber de ${a.salonName}`} onClose={onClose}>
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setError(undefined);
+          try {
+            await api.post(`/api/representative/shop/accounts/${a.salonId}/payments`, { amountCents: parseCents(amount), method });
+            onDone();
+          } catch (err) {
+            setError((err as Error).message);
+          }
+        }}
+      >
+        <p className="text-sm text-zinc-600">
+          O salão deve {formatCents(a.owesYouCents)}. O valor dá baixa nos pedidos em aberto, do mais antigo para o mais novo.
+          {a.youOweCents > 0 && " Se for abater as comissões, abata antes de receber."}
+        </p>
+        <Field label="Valor recebido (R$)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        <Select label="Forma" value={method} onChange={(e) => setMethod(e.target.value)}>
+          {["Pix", "Dinheiro", "Cartão", "Transferência", "Outro"].map((m) => (
+            <option key={m}>{m}</option>
+          ))}
+        </Select>
+        <ErrorMessage message={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit">Registrar</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

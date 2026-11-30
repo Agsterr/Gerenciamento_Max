@@ -26,7 +26,7 @@ export function ShopShowcase({ base }: { base: string }) {
   return (
     <section className="mt-10">
       <h2 className="text-lg font-extrabold">Produtos recomendados pelo salão</h2>
-      <p className="mb-3 text-sm text-brand-muted">Peça aqui e receba em casa. A entrega é feita pelo fornecedor parceiro do salão.</p>
+      <p className="mb-3 text-sm text-brand-muted">Peça aqui: você recebe em casa ou retira no salão, como combinar com o fornecedor parceiro do salão.</p>
       {receipt && (
         <div className="mb-3 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900 ring-1 ring-emerald-200">
           <p className="font-extrabold">Pedido enviado!</p>
@@ -34,7 +34,8 @@ export function ShopShowcase({ base }: { base: string }) {
             {receipt.vendors.length === 1
               ? `${receipt.vendors[0]}, o fornecedor,`
               : `Os fornecedores (${receipt.vendors.join(" e ")}) vão falar com você, cada um sobre o seu pedido,`}{" "}
-            pelo WhatsApp para combinar a entrega e o pagamento ({formatCents(receipt.totalCents)}).
+            pelo WhatsApp para combinar se entrega na sua casa ou deixa no salão para você retirar, e o pagamento do total de{" "}
+            {formatCents(receipt.totalCents)}. Se retirar no salão, você paga lá mesmo.
           </p>
         </div>
       )}
