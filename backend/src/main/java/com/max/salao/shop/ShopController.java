@@ -128,6 +128,14 @@ public class ShopController {
         return shop.setDelivery(rep(jwt), id, req.delivery());
     }
 
+    /** Relatório da loja no período (padrão: mês atual). Datas no formato 2026-11-01. */
+    @GetMapping("/api/representative/shop/report")
+    public ShopService.Report report(@AuthenticationPrincipal Jwt jwt,
+                                     @RequestParam(required = false) java.time.LocalDate from,
+                                     @RequestParam(required = false) java.time.LocalDate to) {
+        return shop.report(rep(jwt), from, to);
+    }
+
     /** Quanto o salão do pedido deve a este representante (para o botão de abater a comissão). */
     @GetMapping("/api/representative/shop/salons/{salonId}/debt")
     public java.util.Map<String, Long> salonDebt(@AuthenticationPrincipal Jwt jwt, @PathVariable Long salonId) {

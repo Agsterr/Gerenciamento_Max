@@ -370,6 +370,104 @@ public class ShopService {
         return String.format(new java.util.Locale("pt", "BR"), "R$ %,.2f", cents / 100.0);
     }
 
+    /** Linha do relatório por salão (valores em centavos). */
+    public record ReportSalon(Long salonId, String salonName, int ownOrders, long ownTotalCents, int customerOrders,
+                              long customerTotalCents, long commissionCents, long commissionCashCents, long commissionDiscountCents,
+                              long commissionRetainedCents, long commissionOpenCents, long receivedCents, long discountedCents,
+                              long owedNowCents) {
+    }
+
+    public record ReportProduct(String name, long quantity, long totalCents) {
+    }
+
+    /**
+     * Relatório da loja do representante no período: o que mandou para consumo dos salões, vendas às clientes,
+     * comissões (em dinheiro, abatidas, retidas pelo salão ou em aberto), o que recebeu e o que foi abatido.
+     * Pedidos contam pela data do pedido; recebimentos pela data da baixa. "Deve hoje" é o saldo atual, sem período.
+     */
+    public record Report(LocalDate from, LocalDate to, ReportSalon totals, List<ReportSalon> salons, List<ReportProduct> products) {
+    }
+
+    @Transactional(readOnly = true)
+    public Report report(long repId, LocalDate from, LocalDate to) {
+        LocalDate end = to == null ? LocalDate.now() : to;
+        LocalDate start = from == null ? end.withDayOfMonth(1) : from;
+        if (start.isAfter(end)) {
+            throw new BusinessException("A data inicial é depois da final");
+        }
+        java.time.LocalDateTime a = start.atStartOfDay();
+        java.time.LocalDateTime b = end.plusDays(1).atStartOfDay();
+        List<OrderView> all = orders("o.representative_id = ?", new Object[] {repId});
+        Map<Long, long[]> acc = new LinkedHashMap<>(); // índices: ver nomes abaixo
+        Map<Long, String> names = new LinkedHashMap<>();
+        Map<String, long[]> products = new LinkedHashMap<>();
+        for (OrderView o : all) {
+            long[] v = acc.computeIfAbsent(o.salonId(), k -> new long[13]);
+            names.putIfAbsent(o.salonId(), o.salonName());
+            if (!"CANCELED".equals(o.status())) {
+                v[12] += "CUSTOMER".equals(o.origin()) && "DIRECT".equals(o.delivery()) ? 0 : o.balanceCents();
+            }
+            for (PaymentView pay : o.payments()) {
+                if (!pay.createdAt().isBefore(a) && pay.createdAt().isBefore(b)) {
+                    if ("Abatimento de comissão".equals(pay.method())) {
+                        v[11] += pay.amountCents();
+                    } else {
+                        v[10] += pay.amountCents();
+                    }
+                }
+            }
+            if ("CANCELED".equals(o.status()) || o.createdAt().isBefore(a) || !o.createdAt().isBefore(b)) {
+                continue;
+            }
+            if ("SALON".equals(o.origin())) {
+                v[0]++;
+                v[1] += o.totalCents();
+            } else {
+                v[2]++;
+                v[3] += o.totalCents();
+                v[4] += o.commissionCents();
+                String m = o.commissionMethod();
+                if ("CASH".equals(m)) {
+                    v[5] += o.commissionCents();
+                } else if ("DISCOUNT".equals(m)) {
+                    v[6] += o.commissionCents();
+                } else if ("RETAINED".equals(m)) {
+                    v[7] += o.commissionCents();
+                } else {
+                    v[8] += o.commissionCents();
+                }
+            }
+            for (ItemView it : o.items()) {
+                long[] pr = products.computeIfAbsent(it.name(), k -> new long[2]);
+                pr[0] += it.quantity();
+                pr[1] += (long) it.quantity() * it.unitCents();
+            }
+        }
+        List<ReportSalon> rows = new ArrayList<>();
+        long[] t = new long[13];
+        for (Map.Entry<Long, long[]> e : acc.entrySet()) {
+            long[] v = e.getValue();
+            boolean any = false;
+            for (int i = 0; i < v.length; i++) {
+                t[i] += v[i];
+                any |= v[i] != 0;
+            }
+            if (any) {
+                rows.add(row(e.getKey(), names.get(e.getKey()), v));
+            }
+        }
+        rows.sort(java.util.Comparator.comparing((ReportSalon r) -> r.ownTotalCents() + r.customerTotalCents()).reversed());
+        List<ReportProduct> top = products.entrySet().stream()
+                .map(e -> new ReportProduct(e.getKey(), e.getValue()[0], e.getValue()[1]))
+                .sorted(java.util.Comparator.comparing(ReportProduct::totalCents).reversed())
+                .toList();
+        return new Report(start, end, row(null, "Total", t), rows, top);
+    }
+
+    private static ReportSalon row(Long id, String name, long[] v) {
+        return new ReportSalon(id, name, (int) v[0], v[1], (int) v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[10], v[11], v[12]);
+    }
+
     private OrderView ownOrder(long repId, long orderId) {
         List<OrderView> l = orders("o.id = ? and o.representative_id = ?", new Object[] {orderId, repId});
         if (l.isEmpty()) {

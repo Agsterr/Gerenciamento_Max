@@ -277,6 +277,26 @@ class ShopIntegrationTest {
         call(rep.token(), post(tpath + "/commission"), Map.of("method", "DISCOUNT"), status().isUnprocessableEntity());
         assertThat(call(rep.token(), post(tpath + "/commission"), Map.of("method", "CASH"), status().isOk())
                 .get("commissionMethod").asText()).isEqualTo("CASH");
+
+        // relatório do mês: consumo do salão, vendas às clientes, comissões por forma de acerto, recebido, abatido e saldo
+        call(salon.token(), post("/api/shop/orders"), order(serum, 2, "Centro"), status().isCreated());
+        JsonNode report = call(rep.token(), get("/api/representative/shop/report"), null, status().isOk());
+        JsonNode t = report.get("totals");
+        assertThat(t.get("ownOrders").asInt()).isEqualTo(1);
+        assertThat(t.get("ownTotalCents").asLong()).isEqualTo(12000);
+        assertThat(t.get("customerOrders").asInt()).isEqualTo(3);
+        assertThat(t.get("customerTotalCents").asLong()).isEqualTo(30000);
+        assertThat(t.get("commissionCents").asLong()).isEqualTo(12000);
+        assertThat(t.get("commissionRetainedCents").asLong()).isEqualTo(4000);
+        assertThat(t.get("commissionDiscountCents").asLong()).isEqualTo(4000);
+        assertThat(t.get("commissionCashCents").asLong()).isEqualTo(4000);
+        assertThat(t.get("receivedCents").asLong()).isEqualTo(10000);
+        assertThat(t.get("discountedCents").asLong()).isEqualTo(4000);
+        assertThat(t.get("owedNowCents").asLong()).isEqualTo(2000 + 12000);
+        assertThat(report.get("salons")).hasSize(1);
+        assertThat(report.at("/products/0/name").asText()).isEqualTo("Sérum");
+        assertThat(report.at("/products/0/quantity").asLong()).isEqualTo(5);
+        call(rep.token(), get("/api/representative/shop/report?from=2026-12-10&to=2026-12-01"), null, status().isUnprocessableEntity());
     }
 
     private Map<String, Object> order(long productId, int qty, String neighborhood) {
