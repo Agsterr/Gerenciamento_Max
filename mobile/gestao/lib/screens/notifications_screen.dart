@@ -165,6 +165,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with ApiRefre
         'CONFIRMED' => (Icons.verified_rounded, const Color(0xFF047857)),
         'REMINDERS' => (Icons.mark_chat_read_outlined, const Color(0xFFB45309)),
         'STAFF_REMINDER' => (Icons.alarm_rounded, Brand.rose),
+        'SHOP_DUE' => (Icons.payments_outlined, const Color(0xFFB45309)),
         _ => (Icons.event_available_rounded, const Color(0xFF047857)),
       };
 

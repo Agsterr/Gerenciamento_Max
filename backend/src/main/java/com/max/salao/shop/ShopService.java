@@ -77,7 +77,9 @@ public class ShopService {
                             String commissionMethod,
                             /* quanto este pedido vale para o representante receber: o total, ou o total menos a comissão
                                quando o salão entrega e cobra a cliente */
-                            long dueCents) {
+                            long dueCents,
+                            /* prazo de pagamento definido pelo representante (nulo = sem prazo) */
+                            LocalDate dueDate) {
     }
 
     public record Delivery(String neighborhood, String city, int orders, long totalCents) {
@@ -269,6 +271,34 @@ public class ShopService {
             jdbc.update("update shop_order set commission_settled = true, commission_method = 'RETAINED' where id = ?", orderId);
         }
         return ownOrder(repId, orderId);
+    }
+
+    /**
+     * Prazo de pagamento do pedido, escolhido pelo representante: em dias a partir do pedido (20, 30, 60...) ou uma data.
+     * Sem os dois, tira o prazo. Só para o que o salão deve (compra do salão ou venda entregue no salão).
+     */
+    @Transactional
+    public OrderView setDueDate(long repId, long orderId, Integer days, LocalDate date) {
+        OrderView o = ownOrder(repId, orderId);
+        if ("CUSTOMER".equals(o.origin()) && "DIRECT".equals(o.delivery())) {
+            throw new BusinessException("Venda entregue direto à cliente: quem paga é a cliente, não o salão");
+        }
+        if ("CANCELED".equals(o.status())) {
+            throw new BusinessException("Pedido cancelado");
+        }
+        if (days != null && (days < 0 || days > 365)) {
+            throw new BusinessException("Prazo entre 0 e 365 dias");
+        }
+        LocalDate due = date != null ? date : days != null ? o.createdAt().toLocalDate().plusDays(days) : null;
+        jdbc.update("update shop_order set due_date = ?, updated_at = ? where id = ?", due, now(), orderId);
+        return ownOrder(repId, orderId);
+    }
+
+    /** Pedido que o salão deve e vence em {@code date} (ou antes, se {@code orBefore}), ainda com saldo. */
+    @Transactional(readOnly = true)
+    public List<OrderView> dueOrders(LocalDate date, boolean orBefore) {
+        return orders("o.status <> 'CANCELED' and o.due_date " + (orBefore ? "<" : "=") + " ? and (o.origin = 'SALON' or o.delivery = 'SALON')",
+                new Object[] {java.sql.Date.valueOf(date)}).stream().filter(o -> o.balanceCents() > 0).toList();
     }
 
     /** Pedido de cliente: entregar direto à cliente (DIRECT) ou no salão (SALON). Dá para trocar até a entrega. */
@@ -488,7 +518,8 @@ public class ShopService {
     }
 
     /** Pedido em aberto no extrato do acerto. */
-    public record AccountLine(Long orderId, String kind, String description, LocalDateTime createdAt, long amountCents) {
+    public record AccountLine(Long orderId, String kind, String description, LocalDateTime createdAt, long amountCents,
+                              LocalDate dueDate) {
     }
 
     /**
@@ -496,7 +527,9 @@ public class ShopService {
      * entregues direto às clientes, e a diferença ({@code netCents} positivo = o salão paga; negativo = o representante paga).
      */
     public record Account(Long salonId, String salonName, String phone, long owesYouCents, long youOweCents, long netCents,
-                          List<AccountLine> debts, List<AccountLine> commissions) {
+                          List<AccountLine> debts, List<AccountLine> commissions,
+                          /* vencimento mais próximo entre os pedidos em aberto (nulo = nenhum com prazo) */ LocalDate nextDue,
+                          /* soma do que já passou do prazo */ long overdueCents) {
     }
 
     @Transactional(readOnly = true)
@@ -535,10 +568,10 @@ public class ShopService {
             boolean owed = "SALON".equals(o.origin()) || "SALON".equals(o.delivery());
             if (owed && o.balanceCents() > 0) {
                 debts.add(new AccountLine(o.id(), "SALON".equals(o.origin()) ? "Compra do salão" : "Venda entregue no salão (" + nz(o.contactName()) + ")",
-                        items, o.createdAt(), o.balanceCents()));
+                        items, o.createdAt(), o.balanceCents(), o.dueDate()));
             }
             if ("CUSTOMER".equals(o.origin()) && "DIRECT".equals(o.delivery()) && "DELIVERED".equals(o.status()) && !o.commissionSettled()) {
-                commissions.add(new AccountLine(o.id(), "Comissão da venda a " + nz(o.contactName()), items, o.createdAt(), o.commissionCents()));
+                commissions.add(new AccountLine(o.id(), "Comissão da venda a " + nz(o.contactName()), items, o.createdAt(), o.commissionCents(), null));
             }
         }
         long owes = debts.stream().mapToLong(AccountLine::amountCents).sum();
@@ -548,7 +581,10 @@ public class ShopService {
         if (name == null) {
             name = jdbc.query("select name from salon where id = ?", (rs, i) -> rs.getString(1), salonId).stream().findFirst().orElse("");
         }
-        return new Account(salonId, name, phone, owes, youOwe, owes - youOwe, debts, commissions);
+        LocalDate today = LocalDate.now();
+        LocalDate nextDue = debts.stream().map(AccountLine::dueDate).filter(java.util.Objects::nonNull).min(LocalDate::compareTo).orElse(null);
+        long overdue = debts.stream().filter(d -> d.dueDate() != null && d.dueDate().isBefore(today)).mapToLong(AccountLine::amountCents).sum();
+        return new Account(salonId, name, phone, owes, youOwe, owes - youOwe, debts, commissions, nextDue, overdue);
     }
 
     /**
@@ -612,8 +648,9 @@ public class ShopService {
             Account a = account(salonId, e.getValue());
             if (a.owesYouCents() != 0 || a.youOweCents() != 0) {
                 String vendor = e.getValue().get(0).vendorName();
-                // o representante não tem telefone cadastrado: o contato é pelo próprio pedido
-                out.add(new Account(e.getKey(), vendor, null, a.owesYouCents(), a.youOweCents(), a.netCents(), a.debts(), a.commissions()));
+                List<String> phones = jdbc.query("select phone from representative where id = ?", (rs, i) -> rs.getString(1), e.getKey());
+                out.add(new Account(e.getKey(), vendor, phones.isEmpty() ? null : phones.get(0), a.owesYouCents(), a.youOweCents(),
+                        a.netCents(), a.debts(), a.commissions(), a.nextDue(), a.overdueCents()));
             }
         }
         return out;
@@ -964,7 +1001,8 @@ public class ShopService {
                     ((Number) r.get("salon_id")).longValue(), (String) r.get("salon_name"), (String) r.get("contact_name"),
                     (String) r.get("phone"), (String) r.get("address"), (String) r.get("neighborhood"), (String) r.get("city"),
                     (String) r.get("note"), its, ps, ((Number) r.get("representative_id")).longValue(), firstName((String) r.get("vendor_name")),
-                    delivery, (String) r.get("commission_method"), due));
+                    delivery, (String) r.get("commission_method"), due,
+                    r.get("due_date") == null ? null : ((java.sql.Date) r.get("due_date")).toLocalDate()));
         }
         return out;
     }

@@ -34,6 +34,8 @@ class ShopIntegrationTest {
     ObjectMapper json;
     @Autowired
     org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired
+    com.max.salao.shop.ShopDueJob dueJob;
 
     private record Rep(String token, String code) {
     }
@@ -351,6 +353,25 @@ class ShopIntegrationTest {
                 status().isOk());
         assertThat(acc.get("netCents").asLong()).isZero();
         assertThat(call(rep.token(), get("/api/representative/shop/accounts"), null, status().isOk())).isEmpty();
+
+        // prazo de pagamento do representante: em dias a partir do pedido ou numa data; aviso no dia para o salão
+        long next = call(salon.token(), post("/api/shop/orders"), order(kit, 1, "Centro"), status().isCreated()).get(0).get("id").asLong();
+        JsonNode due = call(rep.token(), put("/api/representative/shop/orders/" + next + "/due"), Map.of("days", 30), status().isOk());
+        assertThat(due.get("dueDate").asText()).isEqualTo(LocalDate.now().plusDays(30).toString());
+        call(rep.token(), put("/api/representative/shop/orders/" + sale + "/due"), Map.of("days", 30), status().isUnprocessableEntity());
+        call(rep.token(), put("/api/representative/shop/orders/" + next + "/due"), Map.of("date", LocalDate.now().toString()), status().isOk());
+        assertThat(call(salon.token(), get("/api/shop/accounts"), null, status().isOk()).get(0).get("nextDue").asText())
+                .isEqualTo(LocalDate.now().toString());
+        dueJob.run();
+        dueJob.run(); // não repete
+        JsonNode bell = call(salon.token(), get("/api/notifications"), null, status().isOk());
+        assertThat(bell.toString()).contains("Pagamento da loja vence hoje");
+        assertThat(bell.toString().split("Pagamento da loja vence hoje", -1).length - 1).isEqualTo(1);
+
+        // WhatsApp do representante aparece para o salão no acerto
+        call(rep.token(), put("/api/representative/phone"), Map.of("phone", "(11) 95555-4444"), status().isNoContent());
+        assertThat(call(salon.token(), get("/api/shop/accounts"), null, status().isOk()).get(0).get("phone").asText())
+                .isEqualTo("(11) 95555-4444");
     }
 
     private Map<String, Object> order(long productId, int qty, String neighborhood) {

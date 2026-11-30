@@ -262,6 +262,17 @@ class _OrderCard extends StatelessWidget {
                 Text('Pedido #${o.id}', style: text.titleMedium),
                 Text('Vendedor: ${o.vendorName}', style: text.bodyMedium?.copyWith(color: Brand.rose, fontWeight: FontWeight.w700)),
                 Text(DateFormat("dd/MM/yyyy 'às' HH:mm", 'pt_BR').format(o.createdAt), style: text.bodySmall?.copyWith(color: Brand.muted)),
+                if (o.status != 'CANCELED' && dueText(o.dueDate, o.balanceCents) != null)
+                  Text(
+                    dueText(o.dueDate, o.balanceCents)!.$1,
+                    style: text.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: dueText(o.dueDate, o.balanceCents)!.$2
+                            ? Brand.rose
+                            : Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF7CC0FF)
+                                : const Color(0xFF0B6BB8)),
+                  ),
               ]),
             ),
             _StatusPill(o.status),
@@ -344,6 +355,20 @@ class _AccountRow extends StatelessWidget {
           '${c('youOweCents') > 0 ? ' · comissão a receber ${cents(c('youOweCents'))}' : ''}',
           style: text.bodySmall?.copyWith(color: Brand.muted),
         ),
+        if (c('overdueCents') > 0)
+          Text('Vencido: ${cents(c('overdueCents'))}', style: text.bodySmall?.copyWith(color: Brand.rose, fontWeight: FontWeight.w800))
+        else if (a['nextDue'] is String)
+          Text('Próximo pagamento: ${(a['nextDue'] as String).split('-').reversed.join('/')}',
+              style: text.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+        if ((a['phone'] as String? ?? '').isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => openWhatsApp(a['phone'] as String, text: 'Olá, ${a['salonName']}! Sobre o acerto da loja do Salão Max.'),
+              icon: const Icon(Icons.chat_rounded, size: 18),
+              label: Text('Falar com ${a['salonName']}'),
+            ),
+          ),
       ]),
     );
   }

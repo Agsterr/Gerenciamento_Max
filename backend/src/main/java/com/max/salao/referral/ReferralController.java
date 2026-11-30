@@ -28,7 +28,11 @@ public class ReferralController {
 
     public record RegisterRepresentative(@NotBlank @Size(max = 120) String name, @NotBlank @Email String email,
                                          @NotBlank @Size(min = 6, max = 100) String password,
-                                         @Size(max = 120) String pixKey) {
+                                         @Size(max = 120) String pixKey,
+                                         /* WhatsApp, opcional */ @Size(max = 30) String phone) {
+    }
+
+    public record PhoneRequest(@Size(max = 30) String phone) {
     }
 
     public record PixRequest(@Size(max = 120) String pixKey) {
@@ -57,7 +61,7 @@ public class ReferralController {
         rateLimiter.check("rep-register:" + PublicBookingController.clientIp(http));
         abuse.check("rep-register-hora:" + PublicBookingController.clientIp(http), 5, java.time.Duration.ofHours(1));
         turnstile.verify(captcha, PublicBookingController.clientIp(http));
-        return service.register(req.name(), req.email(), req.password(), req.pixKey());
+        return service.register(req.name(), req.email(), req.password(), req.pixKey(), req.phone());
     }
 
     /** A página de cadastro do salão mostra "Indicado por Maria" quando o código existe. */
@@ -69,6 +73,12 @@ public class ReferralController {
     @GetMapping("/api/representative/me")
     public ReferralService.Dashboard me(@AuthenticationPrincipal Jwt jwt) {
         return service.dashboard(Long.valueOf(jwt.getSubject()));
+    }
+
+    @PutMapping("/api/representative/phone")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void phone(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PhoneRequest req) {
+        service.updatePhone(Long.valueOf(jwt.getSubject()), req.phone());
     }
 
     @PutMapping("/api/representative/pix")

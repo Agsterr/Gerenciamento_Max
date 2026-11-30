@@ -56,7 +56,8 @@ public class ReferralService {
     }
 
     public record Dashboard(String name, String email, String code, String link, String pixKey, int commissionCents,
-                            int holdDays, Totals totals, List<ReferredSalon> salons, List<CommissionLine> commissions) {
+                            int holdDays, Totals totals, List<ReferredSalon> salons, List<CommissionLine> commissions,
+                            /* WhatsApp do representante (o salão usa no acerto) */ String phone) {
     }
 
     public record RepresentativeSummary(Long id, Long userId, String name, String email, String code, String pixKey,
@@ -91,6 +92,10 @@ public class ReferralService {
 
     @Transactional
     public TokenResponse register(String name, String email, String password, String pixKey) {
+        return register(name, email, password, pixKey, null);
+    }
+
+    public TokenResponse register(String name, String email, String password, String pixKey, String phone) {
         if (users.existsByEmailIgnoreCase(email)) {
             throw new BusinessException("E-mail já cadastrado");
         }
@@ -100,8 +105,8 @@ public class ReferralService {
         user.setPasswordHash(passwordEncoder.encode(password));
         user.setRole(Role.REPRESENTATIVE);
         user = users.save(user);
-        jdbc.update("INSERT INTO representative (user_id, code, pix_key) VALUES (?, ?, ?)",
-                user.getId(), newCode(name), blankToNull(pixKey));
+        jdbc.update("INSERT INTO representative (user_id, code, pix_key, phone) VALUES (?, ?, ?, ?)",
+                user.getId(), newCode(name), blankToNull(pixKey), blankToNull(phone));
         return new TokenResponse(jwt.issue(user),
                 new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getRole(), null, null));
     }
@@ -140,6 +145,11 @@ public class ReferralService {
         return findIdByCode(code).flatMap(id -> jdbc.query(
                 "SELECT u.name FROM representative r JOIN app_user u ON u.id = r.user_id WHERE r.id = ?",
                 (rs, i) -> rs.getString(1).trim().split("\\s+")[0], id).stream().findFirst());
+    }
+
+    @Transactional
+    public void updatePhone(Long userId, String phone) {
+        jdbc.update("UPDATE representative SET phone = ? WHERE user_id = ?", blankToNull(phone), userId);
     }
 
     @Transactional
@@ -236,7 +246,7 @@ public class ReferralService {
     @Transactional(readOnly = true)
     public Dashboard dashboard(Long userId) {
         AppUser user = users.findById(userId).orElseThrow(() -> new NotFoundException("Usuário não encontrado"));
-        Map<String, Object> rep = jdbc.queryForMap("SELECT id, code, pix_key FROM representative WHERE user_id = ?", userId);
+        Map<String, Object> rep = jdbc.queryForMap("SELECT id, code, pix_key, phone FROM representative WHERE user_id = ?", userId);
         Long repId = (Long) rep.get("id");
         String code = (String) rep.get("code");
 
@@ -262,7 +272,7 @@ public class ReferralService {
         }, repId);
 
         return new Dashboard(user.getName(), user.getEmail(), code, link(code), (String) rep.get("pix_key"),
-                props.commissionCents(), hold, totals(repId), referred, lines);
+                props.commissionCents(), hold, totals(repId), referred, lines, (String) rep.get("phone"));
     }
 
     /** "PAGANDO" só com plano pago em dia; "TESTE" no teste grátis; "VENCIDO" sem plano ativo. */

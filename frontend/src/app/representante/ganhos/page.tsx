@@ -20,10 +20,24 @@ export default function RepEarningsPage() {
   const { data: d, error, reload } = useApi<RepDashboard>("/api/representative/me");
   const [pix, setPix] = useState<string>();
   const [pixMsg, setPixMsg] = useState<string>();
+  const [phone, setPhone] = useState<string>();
+  const [phoneMsg, setPhoneMsg] = useState<string>();
 
   if (error) return <ErrorMessage message={error} />;
   if (!d) return <p className="text-center text-zinc-500">Carregando...</p>;
   const pixValue = pix ?? d.pixKey ?? "";
+  const phoneValue = phone ?? d.phone ?? "";
+
+  async function savePhone() {
+    setPhoneMsg(undefined);
+    try {
+      await api.put("/api/representative/phone", { phone: phoneValue });
+      setPhoneMsg("WhatsApp salvo. Os salões veem um botão para falar com você no acerto.");
+      reload();
+    } catch (e) {
+      setPhoneMsg((e as Error).message);
+    }
+  }
 
   async function savePix() {
     setPixMsg(undefined);
@@ -66,6 +80,16 @@ export default function RepEarningsPage() {
           <Button onClick={savePix}>Salvar</Button>
         </div>
         {pixMsg && <p className="mt-2 text-sm text-zinc-600">{pixMsg}</p>}
+      </Card>
+
+      <Card>
+        <h2 className="text-lg font-extrabold text-brand-ink">Seu WhatsApp</h2>
+        <p className="mb-3 text-sm text-zinc-600">Aparece para os salões no acerto da loja, para falarem com você.</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="WhatsApp" placeholder="(11) 99999-9999" inputMode="tel" className="min-w-0 flex-1" value={phoneValue} onChange={(e) => setPhone(e.target.value)} />
+          <Button onClick={savePhone}>Salvar</Button>
+        </div>
+        {phoneMsg && <p className="mt-2 text-sm text-zinc-600">{phoneMsg}</p>}
       </Card>
 
       <Card>

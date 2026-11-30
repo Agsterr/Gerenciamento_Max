@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, PageHeader, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatCents, formatDateTime, SHOP_STATUS, COMMISSION_METHOD } from "@/lib/format";
+import { formatCents, formatDate, formatDateTime, SHOP_STATUS, COMMISSION_METHOD, dueLabel, whatsappLink } from "@/lib/format";
 import type { ShopAccount, ShopOrder } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -55,6 +55,21 @@ export default function PurchasesPage() {
                     Você deve {formatCents(a.owesYouCents)}
                     {a.youOweCents > 0 && <> · comissão a receber {formatCents(a.youOweCents)}</>}
                   </p>
+                  {(a.overdueCents > 0 || a.nextDue) && (
+                    <p className={`font-bold ${a.overdueCents > 0 ? "text-rose-700" : "text-sky-800"}`}>
+                      {a.overdueCents > 0 ? `Vencido: ${formatCents(a.overdueCents)}` : `Próximo pagamento: ${formatDate(a.nextDue!)}`}
+                    </p>
+                  )}
+                  {a.phone && (
+                    <a
+                      href={whatsappLink(a.phone, `Olá, ${a.salonName}! Sobre o acerto da loja do Salão Max.`)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-block rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white"
+                    >
+                      Falar com {a.salonName} no WhatsApp
+                    </a>
+                  )}
                 </div>
                 <p
                   className={`rounded-xl px-3 py-1.5 font-extrabold ${
@@ -108,7 +123,12 @@ export default function PurchasesPage() {
                   </p>
                   <p className="text-sm text-zinc-500">{formatDateTime(o.createdAt)}</p>
                 </div>
-                <Badge className={color}>{label}</Badge>
+                <div className="flex flex-col items-end gap-1">
+                  <Badge className={color}>{label}</Badge>
+                  {o.status !== "CANCELED" && dueLabel(o.dueDate, o.balanceCents) && (
+                    <Badge className={dueLabel(o.dueDate, o.balanceCents)!.tone}>{dueLabel(o.dueDate, o.balanceCents)!.text}</Badge>
+                  )}
+                </div>
               </div>
               {o.status !== "CANCELED" && (
                 <ol className="mt-3 flex items-start gap-1 text-xs font-semibold">

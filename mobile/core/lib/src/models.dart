@@ -839,7 +839,7 @@ class AppNotification {
 
   final int id;
 
-  /// BOOKED, CANCELED, RESCHEDULED, CONFIRMED, REMINDERS ou STAFF_REMINDER.
+  /// BOOKED, CANCELED, RESCHEDULED, CONFIRMED, REMINDERS, STAFF_REMINDER ou SHOP_DUE (pagamento da loja).
   final String type;
   final String title;
   final String message;

@@ -97,6 +97,7 @@ class ShopOrder {
         commissionSettled = j['commissionSettled'] as bool? ?? false,
         delivery = j['delivery'] as String? ?? 'DIRECT',
         commissionMethod = j['commissionMethod'] as String?,
+        dueDate = DateTime.tryParse(j['dueDate'] as String? ?? ''),
         createdAt = DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
         contactName = j['contactName'] as String? ?? '',
         vendorId = _i(j['vendorId']),
@@ -117,11 +118,27 @@ class ShopOrder {
 
   /// Acerto da comissão: CASH, DISCOUNT (abatida do saldo) ou RETAINED (o salão ficou com ela).
   final String? commissionMethod;
+
+  /// Prazo de pagamento definido pelo vendedor (nulo = sem prazo).
+  final DateTime? dueDate;
   final DateTime createdAt;
   final String contactName;
   final int vendorId;
   final String vendorName;
   final List<ShopOrderItem> items;
+}
+
+/// Situação do prazo: "Pagar até 30/12", "Vence hoje" ou "Vencido em 28/11"; nulo se não há prazo ou já foi pago.
+/// O bool diz se está vencido (ou vence hoje), para pintar de alerta.
+(String, bool)? dueText(DateTime? due, int balanceCents) {
+  if (due == null || balanceCents <= 0) return null;
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final d = DateTime(due.year, due.month, due.day);
+  String dm(DateTime x) => '${x.day.toString().padLeft(2, '0')}/${x.month.toString().padLeft(2, '0')}';
+  if (d.isBefore(today)) return ('Vencido em ${dm(d)}', true);
+  if (d == today) return ('Vence hoje', true);
+  return ('Pagar até ${dm(d)}', false);
 }
 
 /// Como a comissão do salão foi acertada.

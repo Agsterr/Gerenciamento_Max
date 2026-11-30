@@ -54,8 +54,9 @@ export function shortDateTime(iso: string) {
 }
 
 /** Link do WhatsApp com mensagem pronta (telefone salvo só com dígitos, DDD incluso). */
-export const whatsappLink = (phone: string, text?: string) =>
-  `https://wa.me/55${phone.replace(/\D/g, "")}` + (text ? `?text=${encodeURIComponent(text)}` : "");
+/** Link do WhatsApp; sem telefone, abre o WhatsApp para a pessoa escolher o contato. */
+export const whatsappLink = (phone: string | null | undefined, text?: string) =>
+  `https://wa.me/${phone && phone.replace(/\D/g, "") ? "55" + phone.replace(/\D/g, "") : ""}` + (text ? `?text=${encodeURIComponent(text)}` : "");
 
 export const formatPhone = (phone: string) => {
   const d = phone.replace(/\D/g, "");
@@ -159,3 +160,13 @@ export const COMMISSION_METHOD: Record<string, string> = {
   DISCOUNT: "abatida do saldo do salão",
   RETAINED: "o salão ficou com ela (entrega no salão)",
 };
+
+/** Situação do prazo de pagamento: "Pagar até 30/12", "Vence hoje" ou "Vencido em 28/11" (com a cor). */
+export function dueLabel(due: string | null, balanceCents: number): { text: string; tone: string } | null {
+  if (!due || balanceCents <= 0) return null;
+  const today = new Date();
+  const t = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  if (due < t) return { text: `Vencido em ${formatDate(due)}`, tone: "bg-rose-100 text-rose-800" };
+  if (due === t) return { text: "Vence hoje", tone: "bg-amber-100 text-amber-900" };
+  return { text: `Pagar até ${formatDate(due)}`, tone: "bg-sky-100 text-sky-800" };
+}

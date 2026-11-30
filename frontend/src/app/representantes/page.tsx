@@ -33,6 +33,7 @@ export default function RepresentativeSignUp() {
         email: form.get("email"),
         password,
         pixKey: form.get("pixKey"),
+        phone: form.get("phone"),
       }, captcha.headers);
       signIn(res.token, res.user);
       router.push("/representante");
@@ -68,6 +69,7 @@ export default function RepresentativeSignUp() {
         <form onSubmit={onSubmit} className="space-y-3">
           <Field label="Seu nome" name="name" required autoComplete="name" />
           <Field label="E-mail" name="email" type="email" required autoComplete="email" />
+          <Field label="Seu WhatsApp (opcional)" name="phone" inputMode="tel" placeholder="(11) 99999-9999" />
           <Field label="Chave Pix para receber (pode preencher depois)" name="pixKey" />
           <NewPasswordFields value={password} onChange={setPassword} confirm={confirm} onConfirmChange={setConfirm} />
           <TurnstileWidget siteKey={captcha.siteKey} onToken={captcha.setToken} resetKey={captchaKey} />

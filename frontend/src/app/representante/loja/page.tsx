@@ -6,7 +6,7 @@ import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, Select, Stat } 
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ShopReportView } from "@/components/ShopReportView";
-import { formatCents, formatDate, formatDateTime, parseCents, COMMISSION_METHOD, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
+import { formatCents, formatDate, formatDateTime, parseCents, COMMISSION_METHOD, dueLabel, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
 import type { ShopAccount, ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -164,6 +164,9 @@ function Orders() {
                 </ul>
                 {o.note && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Obs.: {o.note}</p>}
                 {o.origin === "CUSTOMER" && <DeliveryChoice order={o} onChange={(d) => act(() => api.put(`/api/representative/shop/orders/${o.id}/delivery`, { delivery: d }))} />}
+                {o.status !== "CANCELED" && (o.origin === "SALON" || o.delivery === "SALON") && (
+                  <DueControl order={o} onSet={(body) => act(() => api.put(`/api/representative/shop/orders/${o.id}/due`, body))} />
+                )}
                 <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
                   <div>
                     <p className="text-zinc-500">{o.dueCents !== o.totalCents ? "Sua parte" : "Total"}</p>
@@ -706,7 +709,12 @@ function statement(a: ShopAccount, vendor: string) {
   const lines = [`Olá! Segue o acerto da loja com ${vendor}:`, ""];
   if (a.debts.length) {
     lines.push("*Pedidos em aberto*");
-    a.debts.forEach((d) => lines.push(`#${d.orderId} ${formatDate(d.createdAt)} · ${d.kind}: ${d.description} — ${formatCents(d.amountCents)}`));
+    a.debts.forEach((d) =>
+      lines.push(
+        `#${d.orderId} ${formatDate(d.createdAt)} · ${d.kind}: ${d.description} — ${formatCents(d.amountCents)}` +
+          (d.dueDate ? ` (vence ${formatDate(d.dueDate)})` : ""),
+      ),
+    );
     lines.push(`Total: ${formatCents(a.owesYouCents)}`, "");
   }
   if (a.commissions.length) {
@@ -774,6 +782,11 @@ function Accounts() {
               {a.netCents > 0 ? `Acerto: receber ${formatCents(a.netCents)}` : a.netCents < 0 ? `Acerto: pagar ${formatCents(-a.netCents)}` : "Tudo certo"}
             </p>
           </div>
+          {(a.overdueCents > 0 || a.nextDue) && (
+            <p className={`mt-2 text-sm font-bold ${a.overdueCents > 0 ? "text-rose-700" : "text-sky-800"}`}>
+              {a.overdueCents > 0 ? `Vencido: ${formatCents(a.overdueCents)}` : `Próximo vencimento: ${formatDate(a.nextDue!)}`}
+            </p>
+          )}
           <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
             <div className="rounded-xl bg-zinc-50 px-3 py-2">
               <p className="text-zinc-500">Deve a você</p>
@@ -797,16 +810,15 @@ function Accounts() {
                 Receber pagamento
               </Button>
             )}
-            {a.phone && (
-              <a
-                href={whatsappLink(a.phone, statement(a, user?.name ?? "o seu fornecedor"))}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl bg-emerald-600 px-2.5 py-1 text-sm font-bold text-white"
-              >
-                Mandar extrato no WhatsApp
-              </a>
-            )}
+            <a
+              href={whatsappLink(a.phone, statement(a, user?.name ?? "o seu fornecedor"))}
+              target="_blank"
+              rel="noreferrer"
+              title={a.phone ? `Abre a conversa com ${a.phone}` : "O salão não tem telefone: escolha o contato no WhatsApp"}
+              className="rounded-xl bg-emerald-600 px-2.5 py-1 text-sm font-bold text-white"
+            >
+              Mandar extrato no WhatsApp
+            </a>
             <Button size="sm" variant="ghost" onClick={() => setOpen(open === a.salonId ? undefined : a.salonId)}>
               {open === a.salonId ? "Esconder extrato" : "Ver extrato"}
             </Button>
@@ -822,6 +834,9 @@ function Accounts() {
                         <span className="min-w-0">
                           #{d.orderId} · {formatDate(d.createdAt)} · <b>{d.kind}</b>
                           <span className="block text-xs text-zinc-500">{d.description}</span>
+                          {dueLabel(d.dueDate, d.amountCents) && (
+                            <Badge className={dueLabel(d.dueDate, d.amountCents)!.tone}>{dueLabel(d.dueDate, d.amountCents)!.text}</Badge>
+                          )}
                         </span>
                         <span className="shrink-0 font-semibold">{formatCents(d.amountCents)}</span>
                       </li>
@@ -893,5 +908,49 @@ function ReceiveModal({ account: a, onClose, onDone }: { account: ShopAccount; o
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Prazo de pagamento do pedido: o representante escolhe os dias (atalhos ou qualquer número) ou uma data. */
+function DueControl({ order: o, onSet }: { order: ShopOrder; onSet: (body: { days?: number; date?: string | null }) => void }) {
+  const [custom, setCustom] = useState(false);
+  const [days, setDays] = useState("");
+  const label = dueLabel(o.dueDate, o.balanceCents);
+  return (
+    <div className="mt-3">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-brand-muted">Prazo de pagamento</p>
+        {label ? <Badge className={label.tone}>{label.text}</Badge> : o.dueDate ? <Badge className="bg-emerald-100 text-emerald-800">Pago</Badge> : <span className="text-xs text-zinc-500">sem prazo</span>}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {[15, 20, 30, 45, 60].map((d) => (
+          <button
+            key={d}
+            type="button"
+            onClick={() => onSet({ days: d })}
+            className="rounded-lg bg-white px-2.5 py-1 text-sm font-bold text-brand-ink ring-1 ring-[#F1E3EB] hover:bg-[#FFF1F6]"
+          >
+            {d} dias
+          </button>
+        ))}
+        <button type="button" onClick={() => setCustom((v) => !v)} className="rounded-lg px-2.5 py-1 text-sm font-bold text-brand-rose">
+          Outro
+        </button>
+        {o.dueDate && (
+          <button type="button" onClick={() => onSet({})} className="rounded-lg px-2.5 py-1 text-sm font-semibold text-zinc-500">
+            Tirar prazo
+          </button>
+        )}
+      </div>
+      {custom && (
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <Field label="Dias" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} className="w-24" />
+          <Button size="sm" disabled={!days} onClick={() => { onSet({ days: Number(days) }); setCustom(false); }}>
+            Usar {days || "?"} dias
+          </Button>
+          <Field label="ou a data" type="date" onChange={(e) => e.target.value && (onSet({ date: e.target.value }), setCustom(false))} />
+        </div>
+      )}
+    </div>
   );
 }

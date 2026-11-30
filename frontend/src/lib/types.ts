@@ -372,7 +372,7 @@ export type Booking = {
   reminderDays: number[];
 };
 
-export type NotificationType = "BOOKED" | "CANCELED" | "RESCHEDULED" | "CONFIRMED" | "REMINDERS" | "STAFF_REMINDER";
+export type NotificationType = "BOOKED" | "CANCELED" | "RESCHEDULED" | "CONFIRMED" | "REMINDERS" | "STAFF_REMINDER" | "SHOP_DUE";
 
 export type AppNotification = {
   id: number;
@@ -564,6 +564,8 @@ export type RepDashboard = {
   totals: RepTotals;
   salons: RepSalon[];
   commissions: RepCommission[];
+  /** WhatsApp do representante (o salão usa no acerto). */
+  phone: string | null;
 };
 
 export type PlatformRepresentative = {
@@ -654,6 +656,8 @@ export type ShopOrder = {
   commissionMethod: "CASH" | "DISCOUNT" | "RETAINED" | null;
   /** O que o representante recebe por este pedido (total, ou total menos a comissão se o salão entrega). */
   dueCents: number;
+  /** Prazo de pagamento definido pelo representante (AAAA-MM-DD); nulo = sem prazo. */
+  dueDate: string | null;
 };
 
 export type ShopSummary = {
@@ -693,7 +697,7 @@ export type RepInvite = { id: number; salonName: string; status: string; blocked
 export type SalonInvite = { id: number; representativeName: string; status: string; replacesCurrent: boolean; createdAt: string };
 
 /** Linha do extrato do acerto (pedido em aberto ou comissão a repassar). */
-export type ShopAccountLine = { orderId: number; kind: string; description: string; createdAt: string; amountCents: number };
+export type ShopAccountLine = { orderId: number; kind: string; description: string; createdAt: string; amountCents: number; dueDate: string | null };
 
 /**
  * Acerto entre representante e salão. Do lado do representante: owesYou = o salão deve a ele, youOwe = ele deve ao salão
@@ -708,4 +712,8 @@ export type ShopAccount = {
   netCents: number;
   debts: ShopAccountLine[];
   commissions: ShopAccountLine[];
+  /** Vencimento mais próximo dos pedidos em aberto. */
+  nextDue: string | null;
+  /** Quanto já passou do prazo. */
+  overdueCents: number;
 };

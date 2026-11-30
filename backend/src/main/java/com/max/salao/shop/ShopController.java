@@ -119,6 +119,15 @@ public class ShopController {
         return shop.settleCommission(rep(jwt), id, req == null ? null : req.method());
     }
 
+    /** {@code days} a partir do pedido ou {@code date}; os dois nulos tiram o prazo. */
+    public record DueRequest(Integer days, java.time.LocalDate date) {
+    }
+
+    @PutMapping("/api/representative/shop/orders/{id}/due")
+    public ShopService.OrderView due(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id, @RequestBody DueRequest req) {
+        return shop.setDueDate(rep(jwt), id, req.days(), req.date());
+    }
+
     public record DeliveryRequest(String delivery) {
     }
 
