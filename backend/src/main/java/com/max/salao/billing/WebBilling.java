@@ -20,8 +20,10 @@ public interface WebBilling {
      * nulo e devolve a página da primeira cobrança.
      *
      * @param reference referência para achar de volta nos avisos (ex.: {@code rep:12})
+     * @param firstDue  vencimento da primeira cobrança; as seguintes são mensais a partir dele
      */
-    Subscribed subscribeCustom(String customerId, String name, String email, String cpfCnpj, int priceCents, String description, String reference);
+    Subscribed subscribeCustom(String customerId, String name, String email, String cpfCnpj, int priceCents, String description, String reference,
+                               java.time.LocalDate firstDue);
 
     /** Página da cobrança ainda em aberto (pendente/vencida) da assinatura, para reaproveitar; vazio se não há. */
     Optional<String> openPaymentUrl(String subscriptionId);

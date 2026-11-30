@@ -76,13 +76,13 @@ class AsaasWebBilling implements WebBilling {
 
     @Override
     public Subscribed subscribeCustom(String customerId, String name, String email, String cpfCnpj, int priceCents, String description,
-                                      String reference) {
+                                      String reference, LocalDate firstDue) {
         String customer = customerId != null ? customerId : createCustomer(name, email, cpfCnpj, reference);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("customer", customer);
         body.put("billingType", "UNDEFINED");
         body.put("value", BigDecimal.valueOf(priceCents, 2));
-        body.put("nextDueDate", LocalDate.now(clock).plusDays(1).toString());
+        body.put("nextDueDate", firstDue.toString());
         body.put("cycle", "MONTHLY");
         body.put("description", description);
         body.put("externalReference", reference);

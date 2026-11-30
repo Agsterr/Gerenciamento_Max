@@ -149,7 +149,7 @@ class ShopInviteBillingIntegrationTest {
         assertThat(call(null, get("/api/public/salons/" + salon.slug() + "/shop-products"), null, status().isOk())).isEmpty();
 
         // assinar: abre a cobrança no Asaas (mock) e guarda os códigos
-        when(web.subscribeCustom(any(), anyString(), anyString(), any(), eq(4990), anyString(), eq("rep:" + rep.id())))
+        when(web.subscribeCustom(any(), anyString(), anyString(), any(), eq(4990), anyString(), eq("rep:" + rep.id()), eq(LocalDate.now().plusDays(1))))
                 .thenReturn(new WebBilling.Subscribed("cus_rep_" + rep.id(), "sub_rep_" + rep.id(), "https://pagamento.test/fatura"));
         JsonNode checkout = call(rep.token(), post("/api/representative/shop/plan/checkout"), Map.of("cpfCnpj", "529.982.247-25"), status().isOk());
         assertThat(checkout.get("url").asText()).isEqualTo("https://pagamento.test/fatura");
@@ -185,7 +185,25 @@ class ShopInviteBillingIntegrationTest {
     }
 
     @Test
-    void salonBuysFromSeveralVendorsAndOrdersStaySeparatedByVendor() throws Exception {
+    void subscribingDuringTrialChargesOnlyWhenTrialEnds() throws Exception {
+        Rep rep = representative("Dora Antecipada");
+        JsonNode plan = call(rep.token(), get("/api/representative/shop/plan"), null, status().isOk());
+        LocalDate trialEnd = LocalDateTime.parse(plan.get("trialEndsAt").asText()).toLocalDate();
+        when(web.subscribeCustom(any(), anyString(), anyString(), any(), eq(4990), anyString(), eq("rep:" + rep.id()), eq(trialEnd)))
+                .thenReturn(new WebBilling.Subscribed("cus_rep_" + rep.id(), "sub_rep_" + rep.id(), "https://pagamento.test/fatura"));
+        JsonNode checkout = call(rep.token(), post("/api/representative/shop/plan/checkout"), Map.of("cpfCnpj", "529.982.247-25"), status().isOk());
+        assertThat(checkout.get("url").asText()).isEqualTo("https://pagamento.test/fatura");
+
+        // pagou adiantado: o mês pago conta a partir do fim do teste
+        send("PAYMENT_RECEIVED", new HashMap<>(Map.of("id", "pay_rep_" + rep.id(), "subscription", "sub_rep_" + rep.id(), "customer", "cus_rep_" + rep.id(),
+                "status", "RECEIVED", "value", 49.90, "dueDate", trialEnd.toString(), "paymentDate", LocalDate.now().toString())));
+        JsonNode active = call(rep.token(), get("/api/representative/shop/plan"), null, status().isOk());
+        assertThat(active.get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(active.get("paidUntil").asText()).isEqualTo(trialEnd.plusMonths(1).plusDays(1).toString());
+    }
+
+    @Test
+    void salonBuysFromSeveralVendorsAndOrdersStaySeparatedByVendor()throws Exception {
         Rep a = representative("Ana Fornecedora");
         Rep b = representative("Beto Fornecedor");
         Rep c = representative("Cida Fornecedora");

@@ -622,6 +622,8 @@ function PlanCard() {
     );
 
   const expired = plan.status === "EXPIRED";
+  // quem assina durante o teste só paga no fim dele (o servidor usa a mesma regra para o vencimento)
+  const trialEnd = !expired && plan.trialEndsAt && (plan.daysLeft ?? 0) > 1 ? formatDate(plan.trialEndsAt) : null;
   return (
     <div className={`rounded-2xl px-4 py-3 text-sm ring-1 ${expired ? "bg-rose-50 text-rose-900 ring-rose-200" : "bg-amber-50 text-amber-900 ring-amber-200"}`}>
       <p className="font-extrabold">
@@ -632,20 +634,34 @@ function PlanCard() {
           ? "Os salões não veem seus produtos nem fazem pedidos novos até você assinar. Pedidos e comissões antigos continuam aqui."
           : `Depois do teste, a loja custa ${price} por mês (Pix, boleto ou cartão).`}
       </p>
+      {trialEnd && (
+        <p className="mt-1 font-semibold">
+          {plan.hasSubscription
+            ? `Assinatura criada: a primeira cobrança vence no fim do teste, em ${trialEnd}. No boleto, pague uns dias antes.`
+            : `Assinando agora, você não perde os dias grátis: a primeira cobrança vence só em ${trialEnd}.`}
+        </p>
+      )}
       {plan.billingAvailable ? (
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          <label className="block text-sm">
-            <span className="mb-1 block font-semibold">CPF ou CNPJ do titular</span>
-            <input
-              value={cpf}
-              onChange={(e) => setCpf(e.target.value)}
-              inputMode="numeric"
-              className="w-56 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-zinc-900 outline-none focus:border-brand-rose"
-            />
-          </label>
+          {!plan.hasSubscription && (
+            <label className="block text-sm">
+              <span className="mb-1 block font-semibold">CPF ou CNPJ do titular</span>
+              <input
+                value={cpf}
+                onChange={(e) => setCpf(e.target.value)}
+                inputMode="numeric"
+                className="w-56 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-zinc-900 outline-none focus:border-brand-rose"
+              />
+            </label>
+          )}
           <Button disabled={busy} onClick={subscribe}>
-            {busy ? "Abrindo..." : `Assinar por ${price}/mês`}
+            {busy ? "Abrindo..." : plan.hasSubscription ? "Abrir a cobrança" : `Assinar por ${price}/mês`}
           </Button>
+          {plan.hasSubscription && (
+            <Button variant="secondary" disabled={busy} onClick={cancel}>
+              Cancelar cobrança mensal
+            </Button>
+          )}
         </div>
       ) : (
         <p className="mt-2 font-semibold">O pagamento pelo site ainda não está disponível. Fale com o suporte.</p>

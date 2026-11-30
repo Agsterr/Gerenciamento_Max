@@ -179,9 +179,22 @@ public class ShopBillingService {
         var user = jdbc.queryForMap("select u.name, u.email from representative r join app_user u on u.id = r.user_id where r.id = ?", repId);
         String customerId = jdbc.queryForObject("select asaas_customer_id from representative where id = ?", String.class, repId);
         WebBilling.Subscribed created = web.subscribeCustom(customerId, (String) user.get("name"), (String) user.get("email"),
-                cpfCnpj == null ? null : cpfCnpj.replaceAll("\\D", ""), props.priceCents(), "Loja do representante Salão Max", "rep:" + repId);
+                cpfCnpj == null ? null : cpfCnpj.replaceAll("\\D", ""), props.priceCents(), "Loja do representante Salão Max", "rep:" + repId,
+                firstDue(plan));
         jdbc.update("update representative set asaas_customer_id = ?, asaas_subscription_id = ? where id = ?", created.customerId(), created.subscriptionId(), repId);
         return created.url();
+    }
+
+    /**
+     * Vencimento da primeira cobrança: quem assina durante o teste só paga no fim dele (não perde os dias grátis); fora do
+     * teste, ou com o teste acabando, vence amanhã.
+     */
+    private LocalDate firstDue(Plan plan) {
+        LocalDate tomorrow = LocalDate.now(clock).plusDays(1);
+        if ("TRIAL".equals(plan.status()) && plan.trialEndsAt().toLocalDate().isAfter(tomorrow)) {
+            return plan.trialEndsAt().toLocalDate();
+        }
+        return tomorrow;
     }
 
     /** Cancela a cobrança mensal; o que já foi pago continua valendo até o fim do período. */

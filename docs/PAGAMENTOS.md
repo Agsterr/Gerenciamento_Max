@@ -77,6 +77,8 @@ O valor se muda no Play Console (plano base da assinatura `salao_max_mensal`), n
 
 - O representante tem **15 dias de teste** a partir da primeira vez que abre a loja (`SHOP_TRIAL_DAYS`) e depois paga
   `SHOP_PRICE_CENTS` (padrão 4990) por mês, pela mesma conta do Asaas dos salões (`ASAAS_API_KEY`, webhook `/api/asaas/webhook`).
+- Quem assina **durante o teste** só paga no fim dele: a primeira cobrança vence no último dia do teste e o mês pago conta
+  a partir daí. Fora do teste (ou faltando um dia ou menos), vence no dia seguinte.
 - A cobrança leva `externalReference = rep:<id do representante>`; o webhook separa pagamento de salão (`salon:<id>`) do da loja.
 - Sem assinatura (teste vencido): ele não cadastra produtos nem recebe pedidos novos e a vitrine dos salões pausa; pedidos,
   baixas e comissões antigos continuam visíveis. Estorno tira o acesso pago do período, como no plano do salão.
