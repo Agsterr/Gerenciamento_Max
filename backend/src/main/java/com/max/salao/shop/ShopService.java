@@ -538,6 +538,41 @@ public class ShopService {
         return new Report(start, end, row(null, "Total", t), rows, top);
     }
 
+    /** Um mês do gráfico: compras dos salões (consumo), vendas às clientes e quantos pedidos. */
+    public record MonthPoint(String month, long ownCents, long customerCents, int orders) {
+    }
+
+    /** Últimos {@code months} meses (inclui o atual), do mais antigo ao mais novo; sem os cancelados. */
+    @Transactional(readOnly = true)
+    public List<MonthPoint> repMonthly(long repId, int months) {
+        return monthly(orders("o.representative_id = ?", new Object[] {repId}), months);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MonthPoint> salonMonthly(long salonId, int months) {
+        return monthly(orders("o.salon_id = ?", new Object[] {salonId}), months);
+    }
+
+    private List<MonthPoint> monthly(List<OrderView> all, int months) {
+        int n = Math.max(1, Math.min(months, 24));
+        java.time.YearMonth current = java.time.YearMonth.now(clock);
+        Map<java.time.YearMonth, long[]> acc = new LinkedHashMap<>();
+        for (int i = n - 1; i >= 0; i--) {
+            acc.put(current.minusMonths(i), new long[3]);
+        }
+        for (OrderView o : all) {
+            long[] v = acc.get(java.time.YearMonth.from(o.createdAt()));
+            if (v == null || "CANCELED".equals(o.status())) {
+                continue;
+            }
+            v["SALON".equals(o.origin()) ? 0 : 1] += o.totalCents();
+            v[2]++;
+        }
+        List<MonthPoint> out = new ArrayList<>();
+        acc.forEach((m, v) -> out.add(new MonthPoint(m.toString(), v[0], v[1], (int) v[2])));
+        return out;
+    }
+
     private static ReportSalon row(Long id, String name, long[] v) {
         return new ReportSalon(id, name, (int) v[0], v[1], (int) v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[10], v[11], v[12]);
     }

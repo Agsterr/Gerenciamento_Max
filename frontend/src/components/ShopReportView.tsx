@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button, Card, Empty, ErrorMessage, Field, Select, Stat } from "@/components/ui";
 import { formatCents, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { MonthlyChart, TopProductsChart, type MonthPoint } from "@/components/ShopCharts";
 
 
 type ReportRow = {
@@ -37,6 +38,7 @@ function period(kind: string): [string, string] {
 const TEXT = {
   rep: {
     endpoint: "/api/representative/shop/report",
+    ownSeries: "Compras dos salões",
     own: "Consumo dos salões",
     received: "Recebido",
     discounted: "Abatido de comissões",
@@ -55,6 +57,7 @@ const TEXT = {
   },
   salon: {
     endpoint: "/api/shop/report",
+    ownSeries: "Compras do salão",
     own: "Compras para o salão",
     received: "Pago aos vendedores",
     discounted: "Abatido com comissões",
@@ -82,6 +85,7 @@ export function ShopReportView({ who }: { who: "rep" | "salon" }) {
   const [kind, setKind] = useState("month");
   const [range, setRange] = useState<[string, string]>(period("month"));
   const { data: r, error } = useApi<ShopReport>(`${T.endpoint}?from=${range[0]}&to=${range[1]}`);
+  const { data: months } = useApi<MonthPoint[]>(`${T.endpoint}/monthly?months=6`);
 
   function csv() {
     if (!r) return;
@@ -149,6 +153,14 @@ export function ShopReportView({ who }: { who: "rep" | "salon" }) {
             <Stat label={T.owed} value={formatCents(r.totals.owedNowCents)} hint="saldo atual, todos os períodos" />
           </div>
 
+          {months && months.some((m) => m.ownCents + m.customerCents > 0) && (
+            <Card>
+              <h2 className="text-lg font-extrabold text-brand-ink">Vendas por mês</h2>
+              <p className="mb-2 text-sm text-zinc-500">Últimos 6 meses, sem os pedidos cancelados.</p>
+              <MonthlyChart data={months} labels={[T.ownSeries, "Vendas às clientes"]} />
+            </Card>
+          )}
+
           <Card>
             <h2 className="mb-2 text-lg font-extrabold text-brand-ink">{T.byWho}</h2>
             {r.salons.length === 0 ? (
@@ -189,17 +201,24 @@ export function ShopReportView({ who }: { who: "rep" | "salon" }) {
 
           {r.products.length > 0 && (
             <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-brand-ink">Produtos no período</h2>
-              <ul className="divide-y divide-zinc-100 text-sm">
-                {r.products.map((p) => (
-                  <li key={p.name} className="flex justify-between gap-3 py-2">
-                    <span>
-                      <b>{p.quantity}</b> × {p.name}
-                    </span>
-                    <span className="font-semibold">{formatCents(p.totalCents)}</span>
-                  </li>
-                ))}
-              </ul>
+              <h2 className="text-lg font-extrabold text-brand-ink">Produtos mais vendidos</h2>
+              <p className="mb-3 text-sm text-zinc-500">No período escolhido, pelo valor.</p>
+              <TopProductsChart products={r.products} />
+              {r.products.length > 6 && (
+                <details className="mt-3 text-sm">
+                  <summary className="cursor-pointer font-semibold text-brand-muted">Ver todos ({r.products.length})</summary>
+                  <ul className="mt-2 divide-y divide-zinc-100">
+                    {r.products.map((p) => (
+                      <li key={p.name} className="flex justify-between gap-3 py-1.5">
+                        <span>
+                          <b>{p.quantity}</b> × {p.name}
+                        </span>
+                        <span className="font-semibold">{formatCents(p.totalCents)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </Card>
           )}
         </>

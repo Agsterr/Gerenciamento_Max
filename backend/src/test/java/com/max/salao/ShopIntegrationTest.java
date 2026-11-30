@@ -310,6 +310,14 @@ class ShopIntegrationTest {
         assertThat(mine.at("/totals/receivedCents").asLong()).isZero();
         assertThat(mine.at("/totals/discountedCents").asLong()).isEqualTo(4000);
         call(rep.token(), get("/api/shop/report"), null, status().isForbidden());
+
+        // gráfico mês a mês: 6 meses, o atual por último com o consumo e as vendas do mês
+        JsonNode months = call(rep.token(), get("/api/representative/shop/report/monthly"), null, status().isOk());
+        assertThat(months).hasSize(6);
+        assertThat(months.get(5).get("month").asText()).isEqualTo(java.time.YearMonth.now().toString());
+        assertThat(months.get(5).get("ownCents").asLong()).isEqualTo(12000);
+        assertThat(months.get(5).get("customerCents").asLong()).isEqualTo(30000);
+        assertThat(call(salon.token(), get("/api/shop/report/monthly?months=3"), null, status().isOk())).hasSize(3);
     }
 
     @Test

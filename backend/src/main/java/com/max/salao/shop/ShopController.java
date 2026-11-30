@@ -163,6 +163,12 @@ public class ShopController {
         return shop.receiveFromSalon(rep(jwt), salonId, req.amountCents(), req.method());
     }
 
+    /** Totais por mês para o gráfico (padrão: 6 meses). */
+    @GetMapping("/api/representative/shop/report/monthly")
+    public List<ShopService.MonthPoint> monthly(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "6") int months) {
+        return shop.repMonthly(rep(jwt), months);
+    }
+
     /** Relatório da loja no período (padrão: mês atual). Datas no formato 2026-11-01. */
     @GetMapping("/api/representative/shop/report")
     public ShopService.Report report(@AuthenticationPrincipal Jwt jwt,
@@ -247,6 +253,11 @@ public class ShopController {
     @GetMapping("/api/shop/accounts")
     public List<ShopService.Account> salonAccounts() {
         return shop.salonAccounts(TenantContext.get());
+    }
+
+    @GetMapping("/api/shop/report/monthly")
+    public List<ShopService.MonthPoint> salonMonthly(@RequestParam(defaultValue = "6") int months) {
+        return shop.salonMonthly(TenantContext.get(), months);
     }
 
     /** Relatório do salão no período (padrão: mês atual), por vendedor. */
