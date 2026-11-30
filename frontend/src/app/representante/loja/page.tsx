@@ -346,13 +346,14 @@ function PaymentModal({ order, onClose, onSaved }: { order: ShopOrder; onClose: 
 
 // ---------------------------------------------------------------- produtos
 
-const EMPTY = { name: "", description: "", kind: "PRODUCT", category: "", cost: "", suggested: "", promo: "", promoUntil: "", active: true, deliveryDays: "" };
+const EMPTY = { name: "", description: "", kind: "PRODUCT", category: "", cost: "", suggested: "", promo: "", promoUntil: "", active: true, deliveryDays: "", autoShowcase: false };
 
 function Products() {
   const { data: products, error, reload } = useApi<ShopProduct[]>("/api/representative/shop/products");
   const [editing, setEditing] = useState<ShopProduct | "new">();
   return (
     <>
+      <DeliveryOptionsCard />
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-zinc-600">
           Cadastre o <b>seu valor</b> (o que o salão paga) e o <b>preço sugerido</b> para vender. A diferença é o ganho do salão.
@@ -374,6 +375,7 @@ function Products() {
                 <p className="font-extrabold text-brand-ink">{p.name}</p>
                 <p className="text-sm text-zinc-600">{p.category ?? (p.kind === "EQUIPMENT" ? "Equipamento" : "Produto")}</p>
                 <p className="text-xs font-semibold text-sky-800">{deliveryTerm(p.deliveryDays) ?? "Entrega a combinar"}</p>
+                {p.autoShowcase && <p className="text-xs font-semibold text-violet-700">Na vitrine das clientes dos salões</p>}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {p.tags.map((t) => (
                     <Badge key={t} className={SHOP_TAGS[t]?.[1] ?? "bg-zinc-100"}>
@@ -444,7 +446,7 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
     product
       ? { name: product.name, description: product.description ?? "", kind: product.kind, category: product.category ?? "", cost: money(product.costCents),
           suggested: money(product.suggestedCents), promo: money(product.promoCents), promoUntil: product.promoUntil ?? "", active: product.active,
-          deliveryDays: product.deliveryDays == null ? "" : String(product.deliveryDays) }
+          deliveryDays: product.deliveryDays == null ? "" : String(product.deliveryDays), autoShowcase: product.autoShowcase }
       : EMPTY,
   );
   const [file, setFile] = useState<File>();
@@ -466,6 +468,7 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
               suggestedCents: parseCents(f.suggested), promoCents: f.promo ? parseCents(f.promo) : null, promoUntil: f.promo && f.promoUntil ? f.promoUntil : null,
               active: f.active,
               deliveryDays: f.deliveryDays === "" ? null : Number(f.deliveryDays),
+              autoShowcase: f.autoShowcase,
             };
             const saved = product
               ? await api.put<ShopProduct>(`/api/representative/shop/products/${product.id}`, body)
@@ -512,6 +515,15 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
         <PhotoPicker current={product?.thumbUrl ?? product?.imageUrl ?? null} file={file} onChange={setFile} />
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} /> Aparece na loja dos salões
+        </label>
+        <label className="flex items-start gap-2 rounded-xl bg-[#FFF1F6] px-3 py-2 text-sm font-semibold">
+          <input type="checkbox" className="mt-0.5" checked={f.autoShowcase} onChange={(e) => set("autoShowcase", e.target.checked)} />
+          <span>
+            Aparecer na hora para as clientes dos salões
+            <span className="block text-xs font-normal text-zinc-600">
+              Entra sozinho na página de agendamento de todos os seus salões, pelo preço sugerido. Cada salão pode tirar da dele.
+            </span>
+          </span>
         </label>
         <ErrorMessage message={error} />
         <div className="flex justify-end gap-2">
@@ -1237,5 +1249,51 @@ function Customers() {
         );
       })}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- opções de entrega
+
+/** Formas de entrega que o representante aceita nas vendas às clientes dos salões; o salão escolhe entre elas. */
+function DeliveryOptionsCard() {
+  const { data, reload } = useApi<{ deliveryOptions: "BOTH" | "DIRECT" | "SALON" }>("/api/representative/shop/settings");
+  const [msg, setMsg] = useState<string>();
+  const opts = [
+    ["BOTH", "Os dois jeitos", "Cada salão escolhe: receber e repassar à cliente, ou você entregar direto."],
+    ["DIRECT", "Só eu entrego à cliente", "Você leva na casa da cliente e recebe dela; depois acerta a comissão com o salão."],
+    ["SALON", "Só pelo salão", "Você entrega no salão; a cabeleireira passa à cliente, cobra e te repassa a sua parte."],
+  ] as const;
+  async function save(v: string) {
+    setMsg(undefined);
+    try {
+      await api.put("/api/representative/shop/settings", { deliveryOptions: v });
+      reload();
+      setMsg("Salvo. Vale para as próximas vendas.");
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+  return (
+    <Card>
+      <p className="font-extrabold text-brand-ink">Vendas às clientes dos salões: como você entrega?</p>
+      <p className="mb-2 text-sm text-zinc-600">Você define as opções; a cabeleireira escolhe entre elas, e cada venda já chega do jeito combinado.</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {opts.map(([k, title, text]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => save(k)}
+            aria-pressed={data?.deliveryOptions === k}
+            className={`rounded-2xl px-3 py-2.5 text-left text-sm ring-1 ${
+              data?.deliveryOptions === k ? "bg-[#FFF1F6] ring-2 ring-brand-rose" : "bg-white ring-[#F1E3EB]"
+            }`}
+          >
+            <span className="block font-extrabold text-brand-ink">{title}</span>
+            <span className="block text-xs text-zinc-600">{text}</span>
+          </button>
+        ))}
+      </div>
+      {msg && <p className="mt-2 text-sm text-zinc-600">{msg}</p>}
+    </Card>
   );
 }

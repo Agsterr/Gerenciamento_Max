@@ -618,9 +618,21 @@ export type ShopProduct = {
   vendorId: number;
   /** Prazo de entrega em dias: 0 = entrega no dia; nulo = a combinar. */
   deliveryDays: number | null;
+  /** O representante pôs na vitrine das clientes de todos os salões (o salão pode tirar). */
+  autoShowcase: boolean;
 };
 
-export type ShopVendor = { id: number; name: string; paused: boolean; products: ShopProduct[]; categories: string[] };
+export type ShopVendor = {
+  id: number;
+  name: string;
+  paused: boolean;
+  products: ShopProduct[];
+  categories: string[];
+  /** O que o vendedor aceita nas vendas às clientes: os dois jeitos, só entrega direta ou só pelo salão. */
+  deliveryOptions: "BOTH" | "DIRECT" | "SALON";
+  /** Como este salão quer: o vendedor entrega à cliente (DIRECT) ou o salão recebe e repassa (SALON). */
+  salonDelivery: "DIRECT" | "SALON";
+};
 
 export type ShopCatalog = { available: boolean; vendors: ShopVendor[] };
 
@@ -688,6 +700,8 @@ export type PublicShopProduct = {
   vendorName: string;
   /** Prazo de entrega em dias: 0 = entrega no dia; nulo = a combinar. */
   deliveryDays: number | null;
+  /** DIRECT = recebe em casa; SALON = retira e paga no salão. */
+  delivery: "DIRECT" | "SALON";
 };
 
 export type ShopPlan = {

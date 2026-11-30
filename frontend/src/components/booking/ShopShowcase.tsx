@@ -8,7 +8,7 @@ import { deliveryTerm, formatCents } from "@/lib/format";
 import type { PublicShopProduct } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
-type Receipt = { ids: number[]; totalCents: number; vendors: string[] };
+type Receipt = { ids: number[]; totalCents: number; vendors: string[]; pickup: boolean; home: boolean };
 
 /** Produtos que o salão escolheu mostrar (de um fornecedor): a cliente pede aqui e a entrega é feita pelo fornecedor. */
 export function ShopShowcase({ base }: { base: string }) {
@@ -26,16 +26,24 @@ export function ShopShowcase({ base }: { base: string }) {
   return (
     <section className="mt-10">
       <h2 className="text-lg font-extrabold">Produtos recomendados pelo salão</h2>
-      <p className="mb-3 text-sm text-brand-muted">Peça aqui: você recebe em casa ou retira no salão, como combinar com o fornecedor parceiro do salão.</p>
+      <p className="mb-3 text-sm text-brand-muted">
+        {products.every((p) => p.delivery === "SALON")
+          ? "Peça aqui e retire no salão: você paga na retirada."
+          : products.every((p) => p.delivery === "DIRECT")
+            ? "Peça aqui e receba em casa. A entrega é feita pelo fornecedor parceiro do salão."
+            : "Peça aqui: alguns produtos você retira no salão, outros chegam na sua casa."}
+      </p>
       {receipt && (
         <div className="mb-3 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900 ring-1 ring-emerald-200">
           <p className="font-extrabold">Pedido enviado!</p>
           <p>
-            {receipt.vendors.length === 1
-              ? `${receipt.vendors[0]}, o fornecedor,`
-              : `Os fornecedores (${receipt.vendors.join(" e ")}) vão falar com você, cada um sobre o seu pedido,`}{" "}
-            pelo WhatsApp para combinar se entrega na sua casa ou deixa no salão para você retirar, e o pagamento do total de{" "}
-            {formatCents(receipt.totalCents)}. Se retirar no salão, você paga lá mesmo.
+            Total de {formatCents(receipt.totalCents)}.{" "}
+            {receipt.pickup && !receipt.home && "O salão avisa pelo WhatsApp quando chegar: você retira e paga lá."}
+            {receipt.home && !receipt.pickup &&
+              (receipt.vendors.length === 1
+                ? `${receipt.vendors[0]}, o fornecedor, fala com você pelo WhatsApp para combinar a entrega e o pagamento.`
+                : `Os fornecedores (${receipt.vendors.join(" e ")}) falam com você pelo WhatsApp, cada um sobre o seu pedido.`)}
+            {receipt.home && receipt.pickup && "Parte você retira e paga no salão; o resto o fornecedor entrega na sua casa e combina pelo WhatsApp."}
           </p>
         </div>
       )}
@@ -55,7 +63,8 @@ export function ShopShowcase({ base }: { base: string }) {
             <div className="p-3">
               <p className="truncate text-sm font-bold">{p.name}</p>
               <p className="font-extrabold text-brand-rose">{formatCents(p.priceCents)}</p>
-              <p className="truncate text-xs text-brand-muted">Entrega: {p.vendorName}</p>
+              {p.delivery === "DIRECT" && <p className="truncate text-xs text-brand-muted">Entrega: {p.vendorName}</p>}
+              <p className="truncate text-xs font-semibold text-violet-700">{p.delivery === "SALON" ? "Retire no salão" : "Entrega em casa"}</p>
               {deliveryTerm(p.deliveryDays) && <p className="truncate text-xs font-semibold text-sky-800">{deliveryTerm(p.deliveryDays)}</p>}
               <div className="mt-2 flex items-center gap-1">
                 <button aria-label="Menos" className="h-8 w-8 rounded-lg bg-zinc-100 font-bold" onClick={() => setQty(p.id, (cart[p.id] ?? 0) - 1)}>
@@ -102,6 +111,8 @@ function OrderForm({ base, lines, total, onCancel, onDone }: { base: string; lin
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
+  const home = lines.some((l) => l.p.delivery === "DIRECT");
+  const pickup = lines.some((l) => l.p.delivery === "SALON");
   return (
     <form
       className="shadow-soft mt-4 space-y-3 rounded-2xl bg-white p-4"
@@ -110,7 +121,8 @@ function OrderForm({ base, lines, total, onCancel, onDone }: { base: string; lin
         setBusy(true);
         setError(undefined);
         try {
-          onDone(await api.post<Receipt>(`${base}/shop-orders`, { ...f, items: lines.map((l) => ({ productId: l.p.id, quantity: l.qty })) }));
+          const r = await api.post<Receipt>(`${base}/shop-orders`, { ...f, items: lines.map((l) => ({ productId: l.p.id, quantity: l.qty })) });
+          onDone({ ...r, home, pickup });
         } catch (err) {
           setError((err as Error).message);
         } finally {
@@ -131,14 +143,20 @@ function OrderForm({ base, lines, total, onCancel, onDone }: { base: string; lin
       )}
       <Field label="Seu nome" value={f.name} onChange={(e) => set("name", e.target.value)} required />
       <Field label="WhatsApp" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} required />
-      <Field label="Endereço de entrega" value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Rua, número" />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Bairro" value={f.neighborhood} onChange={(e) => set("neighborhood", e.target.value)} required />
-        <Field label="Cidade" value={f.city} onChange={(e) => set("city", e.target.value)} />
-      </div>
+      {home ? (
+        <>
+          <Field label="Endereço de entrega" value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Rua, número" />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Bairro" value={f.neighborhood} onChange={(e) => set("neighborhood", e.target.value)} required />
+            <Field label="Cidade" value={f.city} onChange={(e) => set("city", e.target.value)} />
+          </div>
+        </>
+      ) : (
+        <p className="rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">Você retira no salão e paga lá. O salão avisa quando chegar.</p>
+      )}
       <Field label="Observação (opcional)" value={f.note} onChange={(e) => set("note", e.target.value)} />
       <p className="text-xs text-zinc-500">
-        O pedido vai para o fornecedor parceiro do salão, que entra em contato pelo WhatsApp. Nada é cobrado agora.
+        Nada é cobrado agora. {home ? "O fornecedor parceiro do salão entra em contato pelo WhatsApp." : ""}
       </p>
       <ErrorMessage message={error} />
       <div className="flex gap-2">

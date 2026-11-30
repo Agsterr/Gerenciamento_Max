@@ -55,8 +55,15 @@ class ShopVendor {
         name = j['name'] as String? ?? '',
         paused = j['paused'] as bool? ?? false,
         products = [for (final p in (j['products'] as List? ?? const [])) ShopProduct.fromJson(p as Map<String, dynamic>)],
-        categories = [for (final c in (j['categories'] as List? ?? const [])) c as String];
+        categories = [for (final c in (j['categories'] as List? ?? const [])) c as String],
+        deliveryOptions = j['deliveryOptions'] as String? ?? 'BOTH',
+        salonDelivery = j['salonDelivery'] as String? ?? 'DIRECT';
 
+  /// O que o vendedor aceita nas vendas às clientes: BOTH, DIRECT ou SALON.
+  final String deliveryOptions;
+
+  /// Como este salão quer: DIRECT (o vendedor entrega à cliente) ou SALON (o salão recebe e repassa).
+  final String salonDelivery;
   final int id;
   final String name;
   final bool paused;

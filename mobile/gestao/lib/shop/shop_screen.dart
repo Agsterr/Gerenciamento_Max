@@ -159,6 +159,17 @@ class _ShopScreenState extends State<ShopScreen> {
                     : 'Produtos dos seus vendedores. Cada vendedor recebe um pedido separado.',
                 style: text.bodyMedium?.copyWith(color: Brand.muted),
               ),
+              for (final v in _vendors.where((v) => !v.paused))
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: _DeliveryChoice(
+                    vendor: v,
+                    showName: _vendors.length > 1,
+                    onChoose: (d) => _act(() async {
+                      await _api.put('/api/shop/vendors/${v.id}/delivery', {'delivery': d});
+                    }),
+                  ),
+                ),
               for (final v in _vendors.where((v) => v.paused))
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -631,6 +642,51 @@ class _OrderSheetState extends State<_OrderSheet> {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// Vendas às clientes: o salão recebe e repassa, ou o vendedor entrega direto. Só as opções que o vendedor aceita.
+class _DeliveryChoice extends StatelessWidget {
+  const _DeliveryChoice({required this.vendor, required this.showName, required this.onChoose});
+
+  final ShopVendor vendor;
+  final bool showName;
+  final ValueChanged<String> onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final v = vendor;
+    return SoftCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(showName ? 'Vendas às suas clientes · ${v.name}' : 'Vendas às suas clientes: quem entrega?', style: text.titleSmall),
+        const SizedBox(height: 6),
+        if (v.deliveryOptions == 'BOTH')
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              const ButtonSegment(value: 'SALON', label: Text('Eu recebo')),
+              ButtonSegment(value: 'DIRECT', label: Text('${v.name} entrega')),
+            ],
+            selected: {v.salonDelivery},
+            onSelectionChanged: (s) => onChoose(s.first),
+          )
+        else
+          Text(
+            v.deliveryOptions == 'SALON'
+                ? '${v.name} trabalha só pelo salão: você recebe, passa à cliente, cobra e repassa a parte dele.'
+                : '${v.name} entrega direto na casa da cliente e acerta a sua comissão depois.',
+            style: text.bodySmall,
+          ),
+        const SizedBox(height: 4),
+        Text(
+          v.salonDelivery == 'SALON'
+              ? 'A cliente retira e paga no salão. Você fica com a comissão e repassa o resto.'
+              : 'A cliente recebe em casa. Você ganha a comissão em dinheiro ou abatida do que deve.',
+          style: text.bodySmall?.copyWith(color: Brand.muted),
+        ),
+      ]),
     );
   }
 }

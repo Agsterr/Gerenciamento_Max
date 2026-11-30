@@ -478,6 +478,40 @@ class ShopIntegrationTest {
         assertThat(m.get("commissionCents").asInt()).isEqualTo(1500);
     }
 
+    @Test
+    void autoShowcaseAndDeliveryChosenBySalonWithinVendorOptions() throws Exception {
+        Rep rep = representative("Lu Vendas");
+        Salon salon = salon(rep.code());
+        String base = "/api/public/salons/" + salon.slug();
+        // produto "na hora para as clientes": aparece na vitrine sem o salão marcar; o salão pode tirar
+        long serum = call(rep.token(), post("/api/representative/shop/products"), Map.of("name", "Sérum Auto", "costCents", 3000,
+                "suggestedCents", 5000, "active", true, "autoShowcase", true), status().isCreated()).get("id").asLong();
+        assertThat(call(null, get(base + "/shop-products"), null, status().isOk()).toString()).contains("Sérum Auto");
+        assertThat(call(salon.token(), get("/api/shop/catalog"), null, status().isOk()).at("/vendors/0/products/0/showcase").asBoolean()).isTrue();
+        call(salon.token(), put("/api/shop/products/" + serum + "/showcase"), Map.of("on", false), status().isNoContent());
+        assertThat(call(null, get(base + "/shop-products"), null, status().isOk())).isEmpty();
+        call(salon.token(), put("/api/shop/products/" + serum + "/showcase"), Map.of("on", true), status().isNoContent());
+
+        // o salão escolhe receber e repassar: a venda já nasce "no salão" e a cliente retira lá (sem bairro)
+        long repId = call(salon.token(), get("/api/shop/catalog"), null, status().isOk()).at("/vendors/0/id").asLong();
+        call(salon.token(), put("/api/shop/vendors/" + repId + "/delivery"), Map.of("delivery", "SALON"), status().isOk());
+        assertThat(call(null, get(base + "/shop-products"), null, status().isOk()).at("/0/delivery").asText()).isEqualTo("SALON");
+        long id = call(null, post(base + "/shop-orders"), Map.of("items", List.of(Map.of("productId", serum, "quantity", 1)),
+                "name", "Ana", "phone", "11977776666"), status().isCreated()).at("/ids/0").asLong();
+        JsonNode order = call(rep.token(), get("/api/representative/shop/orders"), null, status().isOk()).get(0);
+        assertThat(order.get("id").asLong()).isEqualTo(id);
+        assertThat(order.get("delivery").asText()).isEqualTo("SALON");
+
+        // o representante só aceita entregar direto: a escolha do salão deixa de valer e o salão não consegue escolher "no salão"
+        call(rep.token(), put("/api/representative/shop/settings"), Map.of("deliveryOptions", "DIRECT"), status().isOk());
+        assertThat(call(null, get(base + "/shop-products"), null, status().isOk()).at("/0/delivery").asText()).isEqualTo("DIRECT");
+        call(salon.token(), put("/api/shop/vendors/" + repId + "/delivery"), Map.of("delivery", "SALON"), status().isUnprocessableEntity());
+        call(rep.token(), put("/api/representative/shop/orders/" + id + "/delivery"), Map.of("delivery", "SALON"), status().isUnprocessableEntity());
+        // entrega direta pede o bairro
+        call(null, post(base + "/shop-orders"), Map.of("items", List.of(Map.of("productId", serum, "quantity", 1)),
+                "name", "Ana", "phone", "11977776666"), status().isUnprocessableEntity());
+    }
+
     private Map<String, Object> order(long productId, int qty, String neighborhood) {
         return Map.of("items", List.of(Map.of("productId", productId, "quantity", qty)), "contactName", "Dona Rita", "neighborhood", neighborhood);
     }

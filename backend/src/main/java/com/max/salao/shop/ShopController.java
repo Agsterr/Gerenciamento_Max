@@ -167,6 +167,20 @@ public class ShopController {
         return promos.announceToSalons(rep(jwt), id);
     }
 
+    public record DeliveryOptionsRequest(String deliveryOptions) {
+    }
+
+    /** Formas de entrega que o representante aceita nas vendas às clientes dos salões. */
+    @GetMapping("/api/representative/shop/settings")
+    public Map<String, String> settings(@AuthenticationPrincipal Jwt jwt) {
+        return Map.of("deliveryOptions", shop.deliveryOptions(rep(jwt)));
+    }
+
+    @PutMapping("/api/representative/shop/settings")
+    public Map<String, String> saveSettings(@AuthenticationPrincipal Jwt jwt, @RequestBody DeliveryOptionsRequest req) {
+        return Map.of("deliveryOptions", shop.setDeliveryOptions(rep(jwt), req.deliveryOptions()));
+    }
+
     /** Acertos com cada salão: quanto deve, comissões a repassar e a diferença. */
     @GetMapping("/api/representative/shop/accounts")
     public List<ShopService.Account> accounts(@AuthenticationPrincipal Jwt jwt) {
@@ -278,6 +292,12 @@ public class ShopController {
     @PostMapping("/api/shop/products/{id}/announce-customers")
     public ShopPromoService.Sent announceCustomers(@PathVariable Long id) {
         return promos.announceToCustomers(TenantContext.get(), id);
+    }
+
+    /** O salão escolhe, para cada vendedor, se recebe e repassa (SALON) ou se o vendedor entrega direto (DIRECT). */
+    @PutMapping("/api/shop/vendors/{repId}/delivery")
+    public Map<String, String> salonDelivery(@PathVariable Long repId, @RequestBody DeliveryRequest req) {
+        return Map.of("delivery", shop.setSalonDelivery(TenantContext.get(), repId, req.delivery()));
     }
 
     /** Acerto do salão com cada vendedor. */

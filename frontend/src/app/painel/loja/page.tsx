@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
 import { deliveryTerm, formatCents, SHOP_TAGS } from "@/lib/format";
-import type { SalonInvite, ShopCatalog, ShopOrder, ShopProduct } from "@/lib/types";
+import type { SalonInvite, ShopCatalog, ShopOrder, ShopProduct, ShopVendor } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 type Address = { salonName: string; phone: string | null; address: string | null; neighborhood: string | null; city: string | null };
@@ -75,6 +75,7 @@ export default function ShopPage() {
         {vendors.length > 1 && " Cada vendedor recebe um pedido separado."}
       </p>
       <Invites onChange={reload} />
+      {vendors.some((v) => !v.paused) && <CustomerDeliveryChoice vendors={vendors.filter((v) => !v.paused)} onChange={reload} />}
       {vendors.filter((v) => v.paused).map((v) => (
         <p key={v.id} className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
           A loja de {v.name} está pausada no momento. Fale com ele para voltar a fazer pedidos.
@@ -381,5 +382,65 @@ function Invites({ onChange }: { onChange: () => void }) {
         </Card>
       ))}
     </div>
+  );
+}
+
+/**
+ * Vendas às suas clientes: para cada vendedor, você escolhe se recebe o produto e repassa (a cliente retira e paga no
+ * salão) ou se o vendedor entrega direto na casa dela. Só aparecem as opções que o vendedor aceita.
+ */
+function CustomerDeliveryChoice({ vendors, onChange }: { vendors: ShopVendor[]; onChange: () => void }) {
+  const [error, setError] = useState<string>();
+  async function choose(v: ShopVendor, delivery: "DIRECT" | "SALON") {
+    setError(undefined);
+    try {
+      await api.put(`/api/shop/vendors/${v.id}/delivery`, { delivery });
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <Card className="mb-4">
+      <p className="font-extrabold text-brand-ink">Vendas às suas clientes: quem entrega?</p>
+      <p className="mb-2 text-sm text-zinc-600">Vale para os pedidos que as clientes fizerem pela sua página.</p>
+      <div className="space-y-3">
+        {vendors.map((v) => (
+          <div key={v.id}>
+            {vendors.length > 1 && <p className="mb-1 text-sm font-bold text-brand-ink">{v.name}</p>}
+            {v.deliveryOptions === "BOTH" ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    ["SALON", "Eu recebo e repasso", "O produto vem para o salão; a cliente retira e paga aqui. Você fica com a comissão e repassa o resto."],
+                    ["DIRECT", `${v.name} entrega direto`, "Vai na casa da cliente e recebe dela; depois te paga a comissão ou desconta do que você deve."],
+                  ] as const
+                ).map(([k, title, text]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => v.salonDelivery !== k && choose(v, k)}
+                    aria-pressed={v.salonDelivery === k}
+                    className={`rounded-2xl px-3 py-2.5 text-left text-sm ring-1 ${
+                      v.salonDelivery === k ? "bg-[#FFF1F6] ring-2 ring-brand-rose" : "bg-white ring-[#F1E3EB]"
+                    }`}
+                  >
+                    <span className="block font-extrabold text-brand-ink">{title}</span>
+                    <span className="block text-xs text-zinc-600">{text}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl bg-zinc-50 px-3 py-2 text-sm text-zinc-700">
+                {v.deliveryOptions === "SALON"
+                  ? `${v.name} trabalha só pelo salão: você recebe o produto, passa à cliente, cobra e repassa a parte dele.`
+                  : `${v.name} entrega direto na casa da cliente e acerta a sua comissão depois.`}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+      <ErrorMessage message={error} />
+    </Card>
   );
 }

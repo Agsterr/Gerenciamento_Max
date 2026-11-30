@@ -37,7 +37,8 @@ public class ShopService {
 
     public record ProductRequest(String name, String description, String kind, String category, int costCents,
                                  int suggestedCents, Integer promoCents, LocalDate promoUntil, boolean active,
-                                 /* prazo de entrega em dias: 0 = entrega no dia; nulo = a combinar */ Integer deliveryDays) {
+                                 /* prazo de entrega em dias: 0 = entrega no dia; nulo = a combinar */ Integer deliveryDays,
+                                 /* aparece na hora na vitrine das clientes de todos os salões */ Boolean autoShowcase) {
     }
 
     /** Produto como o representante vê (todos os campos) e como o salão vê (sem o que é só do representante). */
@@ -45,11 +46,16 @@ public class ShopService {
                               int suggestedCents, Integer promoCents, LocalDate promoUntil, int priceCents,
                               int gainCents, boolean onPromo, boolean isNew, List<String> tags, String imageUrl,
                               String thumbUrl, boolean active, boolean hidden, boolean showcase, Long vendorId,
-                              Integer deliveryDays) {
+                              Integer deliveryDays, boolean autoShowcase) {
     }
 
     /** Vendedor (representante) que o salão pode comprar: o titular e quem o salão aceitou convidar. */
-    public record Vendor(Long id, String name, boolean paused, List<ProductView> products, List<String> categories) {
+    public record Vendor(Long id, String name, boolean paused, List<ProductView> products, List<String> categories,
+                         /* o que o vendedor aceita nas vendas às clientes: BOTH, DIRECT ou SALON */ String deliveryOptions,
+                         /* como este salão quer as vendas às clientes deste vendedor: DIRECT ou SALON */ String salonDelivery) {
+        public Vendor(Long id, String name, boolean paused, List<ProductView> products, List<String> categories) {
+            this(id, name, paused, products, categories, "BOTH", "DIRECT");
+        }
     }
 
     public record Catalog(boolean available, List<Vendor> vendors) {
@@ -102,7 +108,8 @@ public class ShopService {
     /** Produto na vitrine pública do salão: o preço é o sugerido (o que a cliente paga). */
     public record PublicShopProduct(Long id, String name, String description, String category, int priceCents,
                                     List<String> tags, String imageUrl, String thumbUrl, Long vendorId, String vendorName,
-                                    Integer deliveryDays) {
+                                    Integer deliveryDays,
+                                    /* DIRECT = recebe em casa; SALON = retira e paga no salão */ String delivery) {
     }
 
     public record CustomerOrderRequest(List<ItemRequest> items, String name, String phone, String address,
@@ -169,7 +176,7 @@ public class ShopService {
             GeneratedKeyHolder keys = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 var ps = con.prepareStatement("insert into shop_product (representative_id, name, description, kind, category, "
-                        + "cost_cents, suggested_cents, promo_cents, promo_until, active, delivery_days) values (?,?,?,?,?,?,?,?,?,?,?)",
+                        + "cost_cents, suggested_cents, promo_cents, promo_until, active, delivery_days, auto_showcase) values (?,?,?,?,?,?,?,?,?,?,?,?)",
                         Statement.RETURN_GENERATED_KEYS);
                 ps.setLong(1, repId);
                 ps.setString(2, name);
@@ -182,14 +189,15 @@ public class ShopService {
                 ps.setObject(9, promoUntil == null ? null : Date.valueOf(promoUntil));
                 ps.setBoolean(10, r.active());
                 ps.setObject(11, deliveryDays);
+                ps.setBoolean(12, Boolean.TRUE.equals(r.autoShowcase()));
                 return ps;
             }, keys);
             id = ((Number) keys.getKeys().get("id")).longValue();
         } else {
             int n = jdbc.update("update shop_product set name=?, description=?, kind=?, category=?, cost_cents=?, suggested_cents=?, "
-                            + "promo_cents=?, promo_until=?, active=?, delivery_days=? where id=? and representative_id=?",
+                            + "promo_cents=?, promo_until=?, active=?, delivery_days=?, auto_showcase=? where id=? and representative_id=?",
                     name, blank(r.description()), kind, category, r.costCents(), r.suggestedCents(), promo,
-                    promoUntil == null ? null : Date.valueOf(promoUntil), r.active(), deliveryDays, id, repId);
+                    promoUntil == null ? null : Date.valueOf(promoUntil), r.active(), deliveryDays, Boolean.TRUE.equals(r.autoShowcase()), id, repId);
             if (n == 0) {
                 throw new NotFoundException("Produto não encontrado");
             }
@@ -454,6 +462,9 @@ public class ShopService {
         }
         if (!"DIRECT".equals(delivery) && !"SALON".equals(delivery)) {
             throw new BusinessException("Escolha entregar à cliente ou no salão");
+        }
+        if (!allows(deliveryOptions(repId), delivery)) {
+            throw new BusinessException("Essa forma de entrega está desligada nas suas opções da loja");
         }
         if ("DELIVERED".equals(o.status()) || "CANCELED".equals(o.status())) {
             throw new BusinessException("O pedido já foi " + label(o.status()) + "; não dá para mudar a entrega");
@@ -846,6 +857,55 @@ public class ShopService {
     // ---------------------------------------------------------------- salão
 
     /** Vendedores do salão: o titular (quem indicou) e os que o salão aceitou convidar, mesmo em espera. */
+    /** Opções de entrega que o representante aceita nas vendas às clientes (BOTH, DIRECT ou SALON). */
+    @Transactional(readOnly = true)
+    public String deliveryOptions(long repId) {
+        List<String> l = jdbc.queryForList("select delivery_options from representative where id = ?", String.class, repId);
+        return l.isEmpty() || l.get(0) == null ? "BOTH" : l.get(0);
+    }
+
+    @Transactional
+    public String setDeliveryOptions(long repId, String options) {
+        if (!List.of("BOTH", "DIRECT", "SALON").contains(options)) {
+            throw new BusinessException("Escolha as formas de entrega");
+        }
+        jdbc.update("update representative set delivery_options = ? where id = ?", options, repId);
+        return options;
+    }
+
+    private static boolean allows(String options, String delivery) {
+        return "BOTH".equals(options) || options.equals(delivery);
+    }
+
+    /** Como as vendas às clientes deste salão, com este vendedor, são entregues: a escolha do salão, se o vendedor aceita. */
+    @Transactional(readOnly = true)
+    public String salonDelivery(long salonId, long repId) {
+        String options = deliveryOptions(repId);
+        if (!"BOTH".equals(options)) {
+            return options;
+        }
+        List<String> chosen = jdbc.queryForList("select delivery from shop_salon_delivery where salon_id = ? and representative_id = ?",
+                String.class, salonId, repId);
+        return chosen.isEmpty() ? "DIRECT" : chosen.get(0);
+    }
+
+    /** O salão escolhe, para um vendedor, se recebe e repassa (SALON) ou se o vendedor entrega direto (DIRECT). */
+    @Transactional
+    public String setSalonDelivery(long salonId, long repId, String delivery) {
+        if (!vendorsOf(salonId).contains(repId)) {
+            throw new NotFoundException("Vendedor não encontrado");
+        }
+        if (!"DIRECT".equals(delivery) && !"SALON".equals(delivery)) {
+            throw new BusinessException("Escolha como entregar");
+        }
+        if (!allows(deliveryOptions(repId), delivery)) {
+            throw new BusinessException("Esse vendedor não trabalha desse jeito");
+        }
+        jdbc.update("insert into shop_salon_delivery (salon_id, representative_id, delivery) values (?,?,?) "
+                + "on conflict (salon_id, representative_id) do update set delivery = excluded.delivery", salonId, repId, delivery);
+        return delivery;
+    }
+
     private List<Long> vendorsOf(long salonId) {
         return jdbc.queryForList("select representative_id from ("
                 + " select referrer_id as representative_id, 0 as ord from salon where id = ? and referrer_id is not null"
@@ -868,14 +928,15 @@ public class ShopService {
                 out.add(new Vendor(rep, name, true, List.of(), List.of()));
                 continue;
             }
-            List<ProductView> products = jdbc.query("select p.*, (h.product_id is not null) as hidden, (sc.product_id is not null) as showcase from shop_product p "
+            List<ProductView> products = jdbc.query("select p.*, (h.product_id is not null) as hidden, "
+                    + "(coalesce(sc.visible, p.auto_showcase)) as showcase from shop_product p "
                     + "left join shop_hidden h on h.product_id = p.id and h.salon_id = ? "
                     + "left join shop_showcase sc on sc.product_id = p.id and sc.salon_id = ? "
                     + "where p.representative_id = ? and p.active order by p.created_at desc, p.id desc",
                     (rs, i) -> product(rs, true), salonId, salonId, rep);
             List<String> categories = products.stream().map(ProductView::category).filter(c -> c != null && !c.isBlank())
                     .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
-            out.add(new Vendor(rep, name, false, products, categories));
+            out.add(new Vendor(rep, name, false, products, categories, deliveryOptions(rep), salonDelivery(salonId, rep)));
         }
         return new Catalog(!out.isEmpty(), out);
     }
@@ -908,11 +969,9 @@ public class ShopService {
         if (!isVendorProduct(salonId, productId, true)) {
             throw new NotFoundException("Produto não encontrado");
         }
-        if (on) {
-            jdbc.update("insert into shop_showcase (salon_id, product_id) values (?, ?) on conflict do nothing", salonId, productId);
-        } else {
-            jdbc.update("delete from shop_showcase where salon_id = ? and product_id = ?", salonId, productId);
-        }
+        // guarda a escolha do salão (também para tirar um produto que o vendedor pôs na vitrine de todos)
+        jdbc.update("insert into shop_showcase (salon_id, product_id, visible) values (?, ?, ?) "
+                + "on conflict (salon_id, product_id) do update set visible = excluded.visible", salonId, productId, on);
     }
 
     /** Vitrine pública: o que o salão marcou, ativo, não oculto e de vendedor com a loja em dia. */
@@ -924,14 +983,16 @@ public class ShopService {
                 continue;
             }
             String vendor = vendorName(rep);
-            out.addAll(jdbc.query("select p.* from shop_product p join shop_showcase sc on sc.product_id = p.id and sc.salon_id = ? "
-                    + "where p.representative_id = ? and p.active and p.suggested_cents > 0 "
+            String delivery = salonDelivery(salonId, rep);
+            // marcado pelo salão, ou automático do vendedor que o salão não tirou
+            out.addAll(jdbc.query("select p.* from shop_product p left join shop_showcase sc on sc.product_id = p.id and sc.salon_id = ? "
+                    + "where p.representative_id = ? and p.active and p.suggested_cents > 0 and coalesce(sc.visible, p.auto_showcase) "
                     + "and not exists (select 1 from shop_hidden h where h.product_id = p.id and h.salon_id = ?) "
                     + "order by p.created_at desc, p.id desc", (rs, i) -> {
                 ProductView p = product(rs, false);
                 return new PublicShopProduct(p.id(), p.name(), p.description(), p.category(), p.suggestedCents(),
                         p.tags().stream().filter(t -> !t.equals("PROMOCAO")).toList(), p.imageUrl(), p.thumbUrl(), rep, vendor,
-                        p.deliveryDays());
+                        p.deliveryDays(), delivery);
             }, salonId, rep, salonId));
         }
         return out;
@@ -949,8 +1010,8 @@ public class ShopService {
         String name = r.name() == null ? "" : r.name().trim();
         String phone = blank(r.phone());
         String neighborhood = blank(r.neighborhood());
-        if (name.isEmpty() || phone == null || neighborhood == null) {
-            throw new BusinessException("Informe seu nome, WhatsApp e bairro para a entrega");
+        if (name.isEmpty() || phone == null) {
+            throw new BusinessException("Informe seu nome e WhatsApp");
         }
         Map<Long, Integer> qty = new LinkedHashMap<>();
         for (ItemRequest it : r.items()) {
@@ -969,6 +1030,9 @@ public class ShopService {
             }
             byVendor.computeIfAbsent(offer.vendorId(), k -> new LinkedHashMap<>()).put(e.getKey(), e.getValue());
         }
+        if (neighborhood == null && byVendor.keySet().stream().anyMatch(rep -> "DIRECT".equals(salonDelivery(salonId, rep)))) {
+            throw new BusinessException("Informe o bairro para a entrega");
+        }
         String salonName = jdbc.queryForObject("select name from salon where id = ?", String.class, salonId);
         List<Long> ids = new ArrayList<>();
         List<String> vendors = new ArrayList<>();
@@ -983,8 +1047,11 @@ public class ShopService {
                 total += (long) p.suggestedCents() * e.getValue();
                 commission += (long) (p.suggestedCents() - p.priceCents()) * e.getValue();
             }
-            ids.add(insertOrder(rep, salonId, salonName, name, phone, blank(r.address()), neighborhood, blank(r.city()), blank(r.note()),
-                    total, "CUSTOMER", commission, items));
+            long orderId = insertOrder(rep, salonId, salonName, name, phone, blank(r.address()), neighborhood, blank(r.city()), blank(r.note()),
+                    total, "CUSTOMER", commission, items);
+            // jeito de entrega já combinado entre o salão e o vendedor
+            jdbc.update("update shop_order set delivery = ? where id = ?", salonDelivery(salonId, rep), orderId);
+            ids.add(orderId);
             vendors.add(vendorName(rep));
             grand += total;
         }
@@ -1220,7 +1287,8 @@ public class ShopService {
         return new ProductView(rs.getLong("id"), rs.getString("name"), rs.getString("description"), kind, rs.getString("category"),
                 cost, suggested, promo, until == null ? null : until.toLocalDate(), price, suggested - price, onPromo, isNew, tags,
                 rs.getString("image_url"), rs.getString("thumb_url"), rs.getBoolean("active"), withHidden && rs.getBoolean("hidden"),
-                withHidden && rs.getBoolean("showcase"), rs.getLong("representative_id"), (Integer) rs.getObject("delivery_days"));
+                withHidden && rs.getBoolean("showcase"), rs.getLong("representative_id"), (Integer) rs.getObject("delivery_days"),
+                rs.getBoolean("auto_showcase"));
     }
 
     private LocalDateTime now() {
