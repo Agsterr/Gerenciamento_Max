@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { PhoneFrame } from "@/components/PhoneFrame";
-import { playGestaoUrl } from "@/lib/api";
+import { api, playGestaoUrl } from "@/lib/api";
 
 /** Apresentação digital do Salão Max: um link só, três públicos (salão, cliente e representante). */
 export type Audience = "salao" | "cliente" | "representante";
@@ -912,6 +912,15 @@ export function Presentation({ code, audiences = ["salao", "cliente", "represent
         localStorage.setItem(REF_KEY, code);
       } catch {
         // o código também vai na URL do cadastro
+      }
+      // conta a visita ao link do representante (uma por aba; o servidor conta uma por pessoa por dia)
+      try {
+        if (!sessionStorage.getItem(`visit:${code}`)) {
+          sessionStorage.setItem(`visit:${code}`, "1");
+          void api.post(`/api/public/referral/${encodeURIComponent(code)}/visit`).catch(() => {});
+        }
+      } catch {
+        // sem sessionStorage: não conta, sem problema
       }
     }
     // roda só na abertura da página

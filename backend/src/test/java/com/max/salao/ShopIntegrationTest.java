@@ -458,6 +458,26 @@ class ShopIntegrationTest {
         call(salon.token(), post(toCustomers), null, status().isUnprocessableEntity());
     }
 
+    @Test
+    void referralLinkVisitsAndHomeMetrics() throws Exception {
+        Rep rep = representative("Vera Vendas");
+        String visit = "/api/public/referral/" + rep.code() + "/visit";
+        // a mesma pessoa no mesmo dia conta uma vez; outra pessoa conta de novo; código errado é ignorado
+        mvc.perform(post(visit).header("User-Agent", "celular-A")).andExpect(status().isNoContent());
+        mvc.perform(post(visit).header("User-Agent", "celular-A")).andExpect(status().isNoContent());
+        mvc.perform(post(visit).header("User-Agent", "celular-B")).andExpect(status().isNoContent());
+        mvc.perform(post("/api/public/referral/NAOEXISTE/visit")).andExpect(status().isNoContent());
+        salon(rep.code());
+
+        JsonNode m = call(rep.token(), get("/api/representative/metrics"), null, status().isOk());
+        assertThat(m.get("visits30").asLong()).isEqualTo(2);
+        assertThat(m.get("visitsByDay")).hasSize(14);
+        assertThat(m.at("/visitsByDay/13").asLong()).isEqualTo(2);
+        assertThat(m.get("signups30").asLong()).isEqualTo(1);
+        assertThat(m.get("paying").asLong()).isZero();
+        assertThat(m.get("commissionCents").asInt()).isEqualTo(1500);
+    }
+
     private Map<String, Object> order(long productId, int qty, String neighborhood) {
         return Map.of("items", List.of(Map.of("productId", productId, "quantity", qty)), "contactName", "Dona Rita", "neighborhood", neighborhood);
     }

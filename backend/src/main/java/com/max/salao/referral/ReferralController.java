@@ -70,6 +70,21 @@ public class ReferralController {
         return service.publicName(code).map(n -> new CodeInfo(true, n)).orElse(new CodeInfo(false, null));
     }
 
+    /** A apresentação do link (/r/CODIGO) avisa que alguém abriu: conta visitas sem guardar quem é. */
+    @PostMapping("/api/public/referral/{code}/visit")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void visit(@PathVariable String code, HttpServletRequest http) {
+        String ip = PublicBookingController.clientIp(http);
+        abuse.check("ref-visit:" + ip, 60, java.time.Duration.ofHours(1));
+        service.recordVisit(code, ip + "|" + String.valueOf(http.getHeader("User-Agent")));
+    }
+
+    /** Números da tela inicial do representante. */
+    @GetMapping("/api/representative/metrics")
+    public ReferralService.Metrics metrics(@AuthenticationPrincipal Jwt jwt) {
+        return service.metrics(Long.valueOf(jwt.getSubject()));
+    }
+
     @GetMapping("/api/representative/me")
     public ReferralService.Dashboard me(@AuthenticationPrincipal Jwt jwt) {
         return service.dashboard(Long.valueOf(jwt.getSubject()));

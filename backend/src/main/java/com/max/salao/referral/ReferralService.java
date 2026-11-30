@@ -300,6 +300,64 @@ public class ReferralService {
                 }, Timestamp.valueOf(limit), Timestamp.valueOf(limit), repId);
     }
 
+    /** Registra a visita ao link do representante (uma por visitante por dia). Código inválido é ignorado. */
+    @Transactional
+    public void recordVisit(String code, String visitorKey) {
+        findIdByCode(code).ifPresent(repId -> {
+            LocalDate today = LocalDate.now(clock);
+            String hash = sha256(visitorKey + "|" + today);
+            jdbc.update("INSERT INTO referral_visit (representative_id, visited_on, visitor_hash) VALUES (?, ?, ?) "
+                    + "ON CONFLICT DO NOTHING", repId, java.sql.Date.valueOf(today), hash);
+        });
+    }
+
+    /** Números da tela inicial do representante: visitas ao link, cadastros, quem paga e quanto entra por mês. */
+    public record Metrics(long visits30, long visitsTotal, List<Long> visitsByDay, long signups30, long signupsTotal,
+                          long paying, long recurringCents, long commissionMonthCents, long commissionLastMonthCents,
+                          int commissionCents) {
+    }
+
+    @Transactional(readOnly = true)
+    public Metrics metrics(Long userId) {
+        Long repId = jdbc.queryForObject("SELECT id FROM representative WHERE user_id = ?", Long.class, userId);
+        LocalDate today = LocalDate.now(clock);
+        java.sql.Date from30 = java.sql.Date.valueOf(today.minusDays(29));
+        long visits30 = jdbc.queryForObject("SELECT count(*) FROM referral_visit WHERE representative_id = ? AND visited_on >= ?",
+                Long.class, repId, from30);
+        long visitsTotal = jdbc.queryForObject("SELECT count(*) FROM referral_visit WHERE representative_id = ?", Long.class, repId);
+        Map<LocalDate, Long> perDay = new HashMap<>();
+        jdbc.query("SELECT visited_on, count(*) FROM referral_visit WHERE representative_id = ? AND visited_on >= ? GROUP BY visited_on",
+                rs -> {
+                    perDay.put(rs.getDate(1).toLocalDate(), rs.getLong(2));
+                }, repId, java.sql.Date.valueOf(today.minusDays(13)));
+        List<Long> byDay = new java.util.ArrayList<>();
+        for (int i = 13; i >= 0; i--) {
+            byDay.add(perDay.getOrDefault(today.minusDays(i), 0L));
+        }
+        List<com.max.salao.salon.Salon> referred = salons.findByReferrerIdOrderByCreatedAtDesc(repId);
+        LocalDateTime since30 = today.minusDays(29).atStartOfDay();
+        long signups30 = referred.stream().filter(s -> s.getCreatedAt() != null && s.getCreatedAt().isAfter(since30)).count();
+        long paying = referred.stream().filter(s -> plans.status(s) == PlanStatus.ACTIVE && s.getPlan() == com.max.salao.plan.Plan.PAID).count();
+        LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
+        LocalDateTime lastMonthStart = today.withDayOfMonth(1).minusMonths(1).atStartOfDay();
+        long month = jdbc.queryForObject("SELECT coalesce(sum(amount_cents), 0) FROM commission WHERE representative_id = ? "
+                + "AND status <> 'REVERSED' AND created_at >= ?", Long.class, repId, Timestamp.valueOf(monthStart));
+        long last = jdbc.queryForObject("SELECT coalesce(sum(amount_cents), 0) FROM commission WHERE representative_id = ? "
+                + "AND status <> 'REVERSED' AND created_at >= ? AND created_at < ?", Long.class, repId,
+                Timestamp.valueOf(lastMonthStart), Timestamp.valueOf(monthStart));
+        return new Metrics(visits30, visitsTotal, byDay, signups30, referred.size(), paying, paying * props.commissionCents(),
+                month, last, props.commissionCents());
+    }
+
+    private static String sha256(String s) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private String link(String code) {
         return props.siteUrl() + "/r/" + code;
     }

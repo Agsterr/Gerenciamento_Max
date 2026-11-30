@@ -737,3 +737,19 @@ export type ShopCustomer = {
   total90Cents: number;
   owedCents: number;
 };
+
+/** Números da tela inicial do representante. */
+export type RepMetrics = {
+  visits30: number;
+  visitsTotal: number;
+  /** Visitas por dia nos últimos 14 dias (o último é hoje). */
+  visitsByDay: number[];
+  signups30: number;
+  signupsTotal: number;
+  paying: number;
+  /** Quanto entra por mês com os salões que pagam hoje (pagando × comissão). */
+  recurringCents: number;
+  commissionMonthCents: number;
+  commissionLastMonthCents: number;
+  commissionCents: number;
+};
