@@ -94,7 +94,7 @@ export default function RepresentativeHome() {
             <span className="text-xs text-zinc-500">últimos 30 dias</span>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2">
-            <Funnel value={m.visits30} label="viram a apresentação" icon="eye" />
+            <Funnel value={m.visits30} label="abriram seu link" icon="eye" />
             <Funnel value={m.signups30} label="criaram o salão" icon="scissors" note={m.visits30 && m.signups30 ? `${Math.round((m.signups30 / m.visits30) * 100)}% das visitas` : null} />
             <Funnel value={m.paying} label="pagando hoje" icon="wallet" note={m.signupsTotal && m.paying ? `${Math.round((m.paying / m.signupsTotal) * 100)}% dos cadastros` : null} />
           </div>
@@ -184,7 +184,7 @@ function Funnel({ value, label, icon, note }: { value: number; label: string; ic
     <div className="rounded-2xl bg-[#FFF7FA] px-3 py-3 text-center">
       <Icon name={icon} className="mx-auto h-5 w-5 text-brand-rose" />
       <p className="mt-1 text-2xl font-extrabold text-brand-ink">{value}</p>
-      <p className="text-xs leading-tight text-zinc-600">{label}</p>
+      <p className="text-xs leading-tight text-zinc-600 [overflow-wrap:anywhere]">{label}</p>
       {note && <p className="mt-1 text-[11px] font-bold text-emerald-700">{note}</p>}
     </div>
   );
@@ -240,11 +240,11 @@ function Simulator({ commission, current }: { commission: number; current: numbe
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div className="min-w-0 rounded-2xl bg-emerald-50 px-3 py-3 sm:px-4">
           <p className="text-xs font-semibold text-emerald-800">Por mês</p>
-          <p className="text-xl font-extrabold text-emerald-800 sm:text-2xl">{formatCents(month)}</p>
+          <p className="text-lg font-extrabold text-emerald-800 sm:text-2xl">{formatCents(month)}</p>
         </div>
         <div className="min-w-0 rounded-2xl bg-emerald-50 px-3 py-3 sm:px-4">
           <p className="text-xs font-semibold text-emerald-800">Em 1 ano</p>
-          <p className="text-xl font-extrabold text-emerald-800 sm:text-2xl">{formatCents(month * 12)}</p>
+          <p className="text-lg font-extrabold text-emerald-800 sm:text-2xl">{formatCents(month * 12)}</p>
         </div>
       </div>
       <p className="mt-2 text-sm text-zinc-600">

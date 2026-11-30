@@ -25,7 +25,7 @@ const TABS: { id: Audience; label: string; short: string; icon: string }[] = [
   { id: "representante", label: "Quero indicar e ganhar", short: "Representante", icon: "hand" },
 ];
 
-const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\u00a0/g, " ");
 
 async function copyText(text: string) {
   try {
@@ -176,9 +176,9 @@ function BrowserMock() {
               ["R$ 730,00", "Previsto"],
               ["1", "Online"],
             ].map(([v, l]) => (
-              <div key={l} className="rounded-xl bg-brand-canvas p-2 ring-1 ring-brand-rose/10">
-                <p className="text-sm font-extrabold text-brand-rose sm:text-base">{v}</p>
-                <p className="text-[10px] text-brand-muted sm:text-xs">{l}</p>
+              <div key={l} className="min-w-0 rounded-xl bg-brand-canvas p-2 ring-1 ring-brand-rose/10">
+                <p className="truncate text-sm font-extrabold text-brand-rose sm:text-base">{v}</p>
+                <p className="truncate text-[10px] text-brand-muted sm:text-xs">{l}</p>
               </div>
             ))}
           </div>
@@ -281,7 +281,7 @@ function Salon({ signup, play, goTo }: { signup: string; play: string; goTo: (a:
         <div className="mt-12 space-y-4">
           {BEFORE_AFTER.map(([before, after], i) => (
             <Reveal key={before} delay={i * 80}>
-              <div className="grid items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
+              <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
                 <div className="rounded-3xl bg-zinc-100 p-5 text-zinc-600">
                   <p className="text-xs font-extrabold uppercase tracking-widest text-zinc-400">Antes</p>
                   <p className="mt-1 font-bold">{before}</p>
@@ -301,7 +301,7 @@ function Salon({ signup, play, goTo }: { signup: string; play: string; goTo: (a:
 
       <section id="funcoes" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-20">
         <Head kicker="Tudo que seu salão precisa" title="Um sistema completo, feito para beleza" />
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f, i) => (
             <Reveal key={f.title} delay={(i % 3) * 80}>
               <div className="shadow-soft h-full rounded-3xl bg-white p-6 transition hover:-translate-y-1">
@@ -343,7 +343,7 @@ function Salon({ signup, play, goTo }: { signup: string; play: string; goTo: (a:
             ))}
           </div>
 
-          <div className="mt-10 grid items-center gap-10 lg:grid-cols-2">
+          <div className="mt-10 grid grid-cols-1 items-center gap-10 lg:grid-cols-2">
             {mode === "web" ? (
               <>
                 <div className="order-2 lg:order-1">
@@ -413,7 +413,7 @@ function Salon({ signup, play, goTo }: { signup: string; play: string; goTo: (a:
           title="Um plano completo. Pelo site é mais barato."
           text="É o mesmo sistema e o mesmo plano. A diferença de preço é só a taxa que a loja do Google cobra."
         />
-        <div className="mx-auto mt-12 grid max-w-4xl gap-5 md:grid-cols-2">
+        <div className="mx-auto mt-12 grid grid-cols-1 max-w-4xl gap-5 md:grid-cols-2">
           <Reveal>
             <div className="bg-brand shadow-glow relative h-full rounded-[2rem] p-7 text-white">
               <span className="absolute -top-3 right-6 rounded-full bg-amber-300 px-3 py-1 text-xs font-extrabold text-brand-ink">Mais barato</span>
@@ -455,7 +455,7 @@ function Salon({ signup, play, goTo }: { signup: string; play: string; goTo: (a:
           </Reveal>
         </div>
 
-        <div className="mx-auto mt-10 grid max-w-4xl gap-4 sm:grid-cols-3">
+        <div className="mx-auto mt-10 grid grid-cols-1 max-w-4xl gap-4 sm:grid-cols-3">
           {[
             ["Cartão", "Fica salvo e renova sozinho, sem esquecer de pagar."],
             ["Pix", "O aviso de pagamento chega por e-mail todo mês."],
@@ -468,7 +468,7 @@ function Salon({ signup, play, goTo }: { signup: string; play: string; goTo: (a:
           ))}
         </div>
 
-        <div className="mx-auto mt-6 grid max-w-4xl gap-4 sm:grid-cols-2">
+        <div className="mx-auto mt-6 grid grid-cols-1 max-w-4xl gap-4 sm:grid-cols-2">
           <div className="rounded-2xl bg-emerald-50 p-5 text-emerald-900 ring-1 ring-emerald-200">
             <p className="font-extrabold">Teste grátis de {TRIAL_DAYS} dias, sem cartão</p>
             <p className="mt-1 text-sm">No teste há limites de cadastro para você conhecer. No plano pago, equipe, serviços e clientes sem limite.</p>
@@ -504,16 +504,16 @@ function Salon({ signup, play, goTo }: { signup: string; play: string; goTo: (a:
       </section>
 
       <section id="passos" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-20">
-        <div className="grid items-center gap-10 rounded-[2.5rem] bg-white p-8 shadow-soft lg:grid-cols-2 lg:p-14">
+        <div className="grid grid-cols-1 items-center gap-10 rounded-[2.5rem] bg-white p-8 shadow-soft lg:grid-cols-2 lg:p-14">
           <div>
             <h2 className="text-3xl font-extrabold tracking-tight">Comece hoje, em 5 passos</h2>
             <ol className="mt-8 space-y-5">
               {SALON_STEPS.map(([title, text], i) => (
                 <li key={title} className="flex gap-4">
                   <span className="bg-brand flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-extrabold text-white">{i + 1}</span>
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-extrabold">{title}</p>
-                    <p className="text-brand-muted">{text}</p>
+                    <p className="text-brand-muted [overflow-wrap:anywhere]">{text}</p>
                   </div>
                 </li>
               ))}
@@ -586,7 +586,7 @@ function Client({ goTo }: { goTo: (a: Audience) => void }) {
     <>
       <section id="como" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-20">
         <Head kicker="Passo a passo" title="Agendar leva menos de 1 minuto" text="Toque em um passo para ver a tela." />
-        <div className="mt-12 grid items-center gap-10 lg:grid-cols-[1fr_auto]">
+        <div className="mt-12 grid grid-cols-1 items-center gap-10 lg:grid-cols-[1fr_auto]">
           <ol className="space-y-3">
             {CLIENT_STEPS.map((s, i) => (
               <li key={s.title}>
@@ -623,7 +623,7 @@ function Client({ goTo }: { goTo: (a: Audience) => void }) {
 
       <section id="vantagens" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-20">
         <Head kicker="Por que é melhor" title="Feito para a sua vida correr" />
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[
             ["user", "Sem cadastro e sem senha", "Informe só nome e WhatsApp. Nada de criar conta."],
             ["clock", "Horários em tempo real", "Você só vê o que está livre de verdade."],
@@ -647,7 +647,7 @@ function Client({ goTo }: { goTo: (a: Audience) => void }) {
 
       <section id="onde" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-20">
         <Head kicker="Onde eu agendo?" title="Do jeito que for mais fácil para você" />
-        <div className="mx-auto mt-12 grid max-w-4xl gap-5 md:grid-cols-2">
+        <div className="mx-auto mt-12 grid grid-cols-1 max-w-4xl gap-5 md:grid-cols-2">
           <div className="bg-brand shadow-glow rounded-[2rem] p-7 text-white">
             <Icon name="phone" className="h-9 w-9" />
             <h3 className="mt-3 text-2xl font-extrabold">Pelo link do seu salão</h3>
@@ -717,7 +717,7 @@ function Rep({ code }: { code?: string }) {
               aria-label="Quantidade de salões"
               className="mt-4 h-3 w-full cursor-pointer accent-[#e5267a]"
             />
-            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="bg-brand shadow-glow rounded-3xl p-6 text-white">
                 <p className="text-sm font-semibold text-white/80">Por mês</p>
                 <p className="text-4xl font-extrabold">{money(n * COMMISSION)}</p>
@@ -734,7 +734,7 @@ function Rep({ code }: { code?: string }) {
 
       <section id="funciona" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-20">
         <Head kicker="Como funciona" title="Do cadastro à comissão em 4 passos" />
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ["Cadastre-se grátis", `Em ${SITE}/representantes, com nome, e-mail e senha. A chave Pix pode vir depois.`],
             ["Receba seu link", `Você ganha um código e um link só seu: ${SITE}/r/SEUCODIGO.`],
@@ -753,7 +753,7 @@ function Rep({ code }: { code?: string }) {
         <p className="mx-auto mt-6 max-w-2xl rounded-2xl bg-amber-50 p-4 text-center text-sm text-amber-900 ring-1 ring-amber-200">
           <b>Importante:</b> a indicação vale quando o salão se cadastra pelo seu link. Ele guarda o seu código no aparelho ao abrir o link, por isso use sempre o seu.
         </p>
-        <div className="shadow-soft mx-auto mt-6 grid max-w-4xl items-center gap-6 rounded-3xl bg-white p-6 sm:grid-cols-[1fr_auto] sm:p-8">
+        <div className="shadow-soft mx-auto mt-6 grid grid-cols-1 max-w-4xl items-center gap-6 rounded-3xl bg-white p-6 sm:grid-cols-[1fr_auto] sm:p-8">
           <div>
             <p className="text-sm font-extrabold uppercase tracking-widest text-brand-rose">Para quem vende produtos</p>
             <h3 className="mt-1 text-2xl font-extrabold">Sua loja dentro do app dos salões</h3>
@@ -774,7 +774,7 @@ function Rep({ code }: { code?: string }) {
 
       <section id="painel" className="bg-night relative scroll-mt-24 overflow-hidden px-4 py-20 text-white">
         <div className="pointer-events-none absolute -left-32 top-0 h-96 w-96 rounded-full bg-brand-violet/40 blur-3xl" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2">
+        <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-10 lg:grid-cols-2">
           <div>
             <p className="text-sm font-extrabold uppercase tracking-widest text-brand-pink">Seu painel de representante</p>
             <h2 className="mt-2 text-3xl font-extrabold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">Tudo no navegador, em {SITE}/representante</h2>
@@ -808,7 +808,7 @@ function Rep({ code }: { code?: string }) {
 
       <section id="regras" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-20">
         <Head kicker="Regras da comissão" title="Claras e justas" />
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[
             ["check", `${money(COMMISSION)} por mensalidade paga`, "Vale para quem assina pelo site ou pela Google Play, todo mês em que o pagamento for confirmado."],
             ["clock", "7 dias em espera", "Depois do pagamento, a comissão fica 7 dias em espera (prazo de arrependimento) e então fica disponível."],
@@ -832,7 +832,7 @@ function Rep({ code }: { code?: string }) {
 
       <section id="vender" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-20">
         <Head kicker="Como vender" title="Argumentos que convencem" />
-        <div className="mt-12 grid gap-5 lg:grid-cols-2">
+        <div className="mt-12 grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div className="shadow-soft rounded-3xl bg-white p-7">
             <h3 className="text-lg font-extrabold">Diga isto ao dono do salão</h3>
             <ul className="mt-4 space-y-3 text-brand-muted">
@@ -1014,7 +1014,7 @@ export function Presentation({ code, audiences = ["salao", "cliente", "represent
         </div>
 
         <div className="relative mx-auto max-w-6xl px-4">
-          <div key={aud} className="hero-in grid items-center gap-10 pb-0 pt-10 lg:grid-cols-2 lg:pt-16">
+          <div key={aud} className="hero-in grid grid-cols-1 items-center gap-10 pb-0 pt-10 lg:grid-cols-2 lg:pt-16">
             <div className="pb-6 lg:pb-24">
               {code && (
                 <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-amber-300 px-3 py-1 text-sm font-extrabold text-brand-ink">

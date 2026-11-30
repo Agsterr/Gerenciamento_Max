@@ -126,7 +126,7 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-extrabold tracking-tight text-brand-ink">{title}</h1>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{children}</div>
     </div>
   );
 }
@@ -185,7 +185,7 @@ export function Stat({ label, value, hint }: { label: string; value: string; hin
   return (
     <Card>
       <p className="text-sm text-zinc-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-zinc-900">{value}</p>
+      <p className="mt-1 text-xl font-semibold text-zinc-900 sm:text-2xl">{value}</p>
       {hint && <p className="mt-1 text-xs text-zinc-500">{hint}</p>}
     </Card>
   );

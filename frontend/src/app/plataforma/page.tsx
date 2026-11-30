@@ -181,13 +181,13 @@ function SalonsTab() {
             setSearch(query.trim());
             setPage(1);
           }}
-          className="flex gap-2"
+          className="flex w-full min-w-0 gap-2 sm:w-auto"
         >
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar por nome ou link"
-            className="w-56 rounded-xl border border-[#F1E3EB] bg-white px-3 py-2 text-sm outline-none focus:border-brand-rose"
+            className="min-w-0 flex-1 sm:w-56 sm:flex-none rounded-xl border border-[#F1E3EB] bg-white px-3 py-2 text-sm outline-none focus:border-brand-rose"
           />
           <Button variant="secondary">Buscar</Button>
         </form>

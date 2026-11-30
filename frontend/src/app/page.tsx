@@ -41,7 +41,7 @@ export default function Home() {
         <div className="pointer-events-none absolute -right-32 -top-40 h-[32rem] w-[32rem] rounded-full bg-brand-rose/50 blur-3xl" />
         <div className="pointer-events-none absolute -left-40 bottom-0 h-96 w-96 rounded-full bg-brand-violet/40 blur-3xl" />
         <div className="relative mx-auto max-w-6xl px-4">
-          <header className="flex items-center justify-between py-5">
+          <header className="flex flex-wrap items-center justify-between gap-y-2 py-5">
             <Link href="/" className="flex items-center gap-2 font-extrabold">
               <img src="/icon-cliente.png" alt="" className="h-9 w-9 rounded-xl" />
               Salão Max
@@ -50,16 +50,16 @@ export default function Home() {
               <Link href="/representantes" className="hidden rounded-xl px-3 py-2 text-white/80 hover:text-white sm:block">
                 Seja representante
               </Link>
-              <Link href="/login" className="rounded-xl px-3 py-2 text-white/80 hover:text-white">
+              <Link href="/login" className="whitespace-nowrap rounded-xl px-3 py-2 text-white/80 hover:text-white">
                 Entrar
               </Link>
-              <Link href="/cadastro" className="bg-brand shadow-glow rounded-xl px-4 py-2">
+              <Link href="/cadastro" className="bg-brand shadow-glow whitespace-nowrap rounded-xl px-4 py-2">
                 Criar meu salão
               </Link>
             </nav>
           </header>
 
-          <div className="grid items-center gap-10 pb-0 pt-10 lg:grid-cols-2 lg:pt-16">
+          <div className="grid grid-cols-1 items-center gap-10 pb-0 pt-10 lg:grid-cols-2 lg:pt-16">
             <div className="pb-6 lg:pb-24">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-white/90 ring-1 ring-white/15">
                 <Icon name="sparkles" className="h-4 w-4 text-amber-300" /> Para salões, barbearias e esmalterias
@@ -116,7 +116,7 @@ export default function Home() {
         <h2 className="mx-auto mt-2 max-w-2xl text-center text-3xl font-extrabold tracking-tight sm:text-4xl">
           Menos tempo no WhatsApp, mais tempo atendendo
         </h2>
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f) => (
             <div key={f.title} className="shadow-soft rounded-3xl bg-white p-6">
               <div className="bg-brand shadow-glow flex h-12 w-12 items-center justify-center rounded-2xl text-white">
@@ -133,7 +133,7 @@ export default function Home() {
       <section className="mx-auto max-w-6xl px-4 pb-20">
         <p className="text-center text-sm font-extrabold uppercase tracking-widest text-brand-rose">Novidades no app</p>
         <h2 className="mx-auto mt-2 max-w-2xl text-center text-3xl font-extrabold tracking-tight sm:text-4xl">Mais rápido, do seu jeito e até sem internet</h2>
-        <div className="mt-12 grid gap-8 sm:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-8 sm:grid-cols-3">
           {NEWS.map((n) => (
             <div key={n.title} className="flex flex-col items-center text-center">
               <PhoneFrame src={n.src} top={n.top} alt={n.title} className="w-3/5 sm:w-4/5" />
@@ -146,7 +146,7 @@ export default function Home() {
 
       {/* HOW */}
       <section className="mx-auto max-w-6xl px-4 pb-20">
-        <div className="grid items-center gap-10 rounded-[2.5rem] bg-white p-8 shadow-soft lg:grid-cols-2 lg:p-14">
+        <div className="grid grid-cols-1 items-center gap-10 rounded-[2.5rem] bg-white p-8 shadow-soft lg:grid-cols-2 lg:p-14">
           <div>
             <h2 className="text-3xl font-extrabold tracking-tight">Comece hoje, em 3 passos</h2>
             <ol className="mt-8 space-y-6">
@@ -174,7 +174,7 @@ export default function Home() {
       {/* REPRESENTANTES */}
       <section id="representantes" className="bg-night relative scroll-mt-24 overflow-hidden px-4 py-20 text-white">
         <div className="pointer-events-none absolute -right-24 top-10 h-96 w-96 rounded-full bg-brand-violet/40 blur-3xl" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2">
+        <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-12 lg:grid-cols-2">
           <div>
             <p className="text-sm font-extrabold uppercase tracking-widest text-brand-pink">Para representantes e revendedores</p>
             <h2 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Ganhe todo mês indicando e venda seus produtos para os salões</h2>

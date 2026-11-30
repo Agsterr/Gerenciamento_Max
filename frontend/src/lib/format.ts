@@ -1,9 +1,11 @@
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 /** Valor em centavos -> "R$ 15,00". */
-export const formatCents = (cents: number | null | undefined) => money.format((cents ?? 0) / 100);
+// Intl põe um espaço que não quebra entre "R$" e o número; com espaço comum, em tela estreita ou com letra grande o valor
+// desce de linha em vez de ser cortado.
+export const formatCents = (cents: number | null | undefined) => money.format((cents ?? 0) / 100).replace(/\u00a0/g, " ");
 
-export const formatMoney = (value: number | null | undefined) => money.format(value ?? 0);
+export const formatMoney = (value: number | null | undefined) => money.format(value ?? 0).replace(/\u00a0/g, " ");
 
 /** "2026-10-20T14:30:00" -> "14:30" */
 export const formatTime = (iso: string) => iso.slice(11, 16);
