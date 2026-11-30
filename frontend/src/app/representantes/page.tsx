@@ -63,8 +63,18 @@ export default function RepresentativeSignUp() {
           <p className="mt-3 font-extrabold">Venda seus produtos também</p>
           <p className="mt-1">
             Com a loja, você cadastra produtos e equipamentos com foto e preço sugerido, e os salões fazem pedidos pelo app, separados
-            por vendedor e organizados por bairro para a entrega. Os primeiros 7 dias são grátis; depois, R$&nbsp;49,90 por mês.
+            por vendedor e organizados por bairro para a entrega. As clientes dos salões também compram. Acertos, prazos, descontos e
+            relatórios ficam no seu painel. Os primeiros 7 dias são grátis; depois, R$&nbsp;49,90 por mês.
           </p>
+          <div className="mt-3 flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/screens/rep-inicio.webp" alt="Painel do representante" className="h-28 w-auto rounded-xl ring-1 ring-[#F1E3EB]" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/screens/rep-relatorio.webp" alt="Relatório da loja" className="h-28 w-auto rounded-xl ring-1 ring-[#F1E3EB]" />
+            <Link href="/apresentacao#representante" className="text-sm font-bold text-brand-rose">
+              Ver o painel por dentro →
+            </Link>
+          </div>
         </div>
         <form onSubmit={onSubmit} className="space-y-3">
           <Field label="Seu nome" name="name" required autoComplete="name" />

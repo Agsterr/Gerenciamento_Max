@@ -758,13 +758,17 @@ function Rep({ code }: { code?: string }) {
             <p className="text-sm font-extrabold uppercase tracking-widest text-brand-rose">Para quem vende produtos</p>
             <h3 className="mt-1 text-2xl font-extrabold">Sua loja dentro do app dos salões</h3>
             <ul className="mt-3 space-y-1.5 text-brand-muted">
-              <li>• Cadastre produtos e equipamentos com foto, o seu valor e o preço sugerido de venda.</li>
-              <li>• Os salões pedem pelo app; cada vendedor recebe só os pedidos dele, com endereço e bairro.</li>
-              <li>• O salão pode mostrar seus produtos às clientes dele: o pedido vai direto para você.</li>
+              <li>• Cadastre produtos com foto tirada no celular, o seu valor, o preço sugerido e o prazo de entrega.</li>
+              <li>• Os salões pedem pelo app; as clientes deles também compram, e você escolhe se entrega na casa ou no salão.</li>
+              <li>• Acertos com cada salão, prazos de pagamento, descontos e avisos de promoção no celular deles.</li>
+              <li>• Relatório com gráficos e quem está há tempo sem comprar.</li>
               <li>• 7 dias grátis; depois, R$&nbsp;49,90 por mês (Pix, boleto ou cartão).</li>
             </ul>
           </div>
-          <PhoneFrame src="/screens/gestao-loja.webp" top="#FFF7FA" alt="Loja do fornecedor no app do salão" className="mx-auto w-40" />
+          <div className="mx-auto flex gap-3">
+            <PhoneFrame src="/screens/rep-relatorio.webp" top="#FFFFFF" alt="Relatório da loja" className="w-32 sm:w-36" />
+            <PhoneFrame src="/screens/rep-clientes.webp" top="#FFFFFF" alt="Última compra de cada salão" className="hidden w-36 sm:block" />
+          </div>
         </div>
       </section>
 
@@ -773,13 +777,13 @@ function Rep({ code }: { code?: string }) {
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2">
           <div>
             <p className="text-sm font-extrabold uppercase tracking-widest text-brand-pink">Seu painel de representante</p>
-            <h2 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Tudo no navegador, em {SITE}/representante</h2>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">Tudo no navegador, em {SITE}/representante</h2>
             <ul className="mt-6 space-y-3 text-white/85">
               {[
-                "Seu link pronto para copiar e compartilhar.",
-                "Os salões que você indicou: pagando, em teste ou vencidos.",
-                "Suas comissões: em espera, disponível, paga ou estornada.",
-                "Sua chave Pix, para receber.",
+                "Quanto você ganha no mês e quanto entra todo mês com os salões que pagam.",
+                "Quem abriu seu link, quem criou o salão e quem está pagando.",
+                "Seu link e o link do app na Play Store, prontos para o WhatsApp.",
+                "Comissões no seu Pix: em espera, disponível e paga.",
               ].map((t) => (
                 <li key={t} className="flex gap-3">
                   <Icon name="check" className="mt-1 h-5 w-5 shrink-0 text-emerald-300" /> {t}
@@ -795,7 +799,10 @@ function Rep({ code }: { code?: string }) {
               </CtaButton>
             </div>
           </div>
-          <RepCardMock code={code} />
+          <div className="mx-auto flex w-full max-w-sm gap-4">
+            <PhoneFrame src="/screens/rep-inicio.webp" top="#FFFFFF" alt="Início do representante" className="w-1/2 translate-y-8" />
+            <PhoneFrame src="/screens/rep-funil.webp" top="#FFFFFF" alt="Visitas, cadastros e salões pagando" className="w-1/2" />
+          </div>
         </div>
       </section>
 

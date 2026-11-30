@@ -171,8 +171,47 @@ export default function Home() {
         </div>
       </section>
 
+      {/* REPRESENTANTES */}
+      <section id="representantes" className="bg-night relative scroll-mt-24 overflow-hidden px-4 py-20 text-white">
+        <div className="pointer-events-none absolute -right-24 top-10 h-96 w-96 rounded-full bg-brand-violet/40 blur-3xl" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2">
+          <div>
+            <p className="text-sm font-extrabold uppercase tracking-widest text-brand-pink">Para representantes e revendedores</p>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Ganhe todo mês indicando e venda seus produtos para os salões</h2>
+            <ul className="mt-6 space-y-3 text-white/85">
+              {[
+                "R$ 15,00 por mês por salão indicado que pagar, enquanto ele pagar.",
+                "Painel com seus ganhos, quem viu seu link, quem se cadastrou e quem está pagando.",
+                "Loja: os salões pedem pelo app; as clientes deles também compram, e a entrega sai organizada por bairro.",
+                "Acertos com cada salão, prazos de pagamento, descontos, avisos de promoção e relatórios com gráficos.",
+              ].map((t) => (
+                <li key={t} className="flex gap-3">
+                  <Icon name="check" className="mt-1 h-5 w-5 shrink-0 text-emerald-300" /> {t}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/representantes" className="bg-brand shadow-glow inline-flex items-center gap-2 rounded-2xl px-6 py-4 font-bold text-white">
+                Quero ser representante <Icon name="arrow" />
+              </Link>
+              <Link href="/login" className="rounded-2xl bg-white/10 px-6 py-4 font-bold ring-1 ring-white/20 hover:bg-white/15">
+                Já sou: entrar
+              </Link>
+              <Link href="/apresentacao#representante" className="rounded-2xl px-2 py-4 font-bold text-white/80 underline-offset-4 hover:underline">
+                Ver como funciona
+              </Link>
+            </div>
+          </div>
+          <div className="mx-auto flex w-full max-w-md gap-3">
+            <PhoneFrame src="/screens/rep-inicio.webp" top="#FFFFFF" alt="Início do representante com os ganhos do mês" className="w-1/3 translate-y-6" />
+            <PhoneFrame src="/screens/rep-relatorio.webp" top="#FFFFFF" alt="Relatório da loja com vendas por mês" className="w-1/3" />
+            <PhoneFrame src="/screens/rep-acertos.webp" top="#FFFFFF" alt="Acertos com cada salão" className="w-1/3 translate-y-10" />
+          </div>
+        </div>
+      </section>
+
       {/* CTA */}
-      <section className="px-4 pb-20">
+      <section className="px-4 py-20">
         <div className="bg-brand relative mx-auto max-w-6xl overflow-hidden rounded-[2.5rem] px-8 py-14 text-center text-white">
           <div className="pointer-events-none absolute -left-10 -top-10 h-60 w-60 rounded-full bg-white/20 blur-2xl" />
           <h2 className="relative text-3xl font-extrabold tracking-tight sm:text-4xl">Seu salão merece uma agenda assim</h2>
@@ -192,6 +231,8 @@ export default function Home() {
         <div className="flex flex-wrap justify-center gap-5">
           <Link href="/baixar">Baixar os apps</Link>
           <Link href="/representantes">Seja representante</Link>
+          <Link href="/login">Área do representante</Link>
+          <Link href="/aprenda">Tutorial do app</Link>
           <Link href="/privacidade">Privacidade</Link>
           <Link href="/termos">Termos de uso</Link>
           <Link href="/excluir-conta">Excluir conta</Link>

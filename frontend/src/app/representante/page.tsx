@@ -60,7 +60,7 @@ export default function RepresentativeHome() {
         </h1>
         <p className="mt-1 text-white/75">
           {m && m.paying > 0
-            ? `São ${m.paying} salão(ões) pagando. Enquanto eles pagarem, você recebe, sem fazer mais nada.`
+            ? `${m.paying === 1 ? "É 1 salão pagando" : `São ${m.paying} salões pagando`}. Enquanto ${m.paying === 1 ? "ele pagar" : "eles pagarem"}, você recebe, sem fazer mais nada.`
             : "Indique o Salão Max. Quando o salão assinar, a comissão cai no seu Pix todo mês."}
         </p>
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -249,7 +249,7 @@ function Simulator({ commission, current }: { commission: number; current: numbe
       </div>
       <p className="mt-2 text-sm text-zinc-600">
         {current > 0 && n > current
-          ? `Você já tem ${current}. Faltam ${n - current} salão(ões) para chegar lá.`
+          ? `Você já tem ${current}. ${n - current === 1 ? "Falta 1 salão" : `Faltam ${n - current} salões`} para chegar lá.`
           : "Comissão de cada mensalidade paga, sem estoque e sem cobrar ninguém: o Salão Max cobra e te repassa."}{" "}
         Fora as vendas da sua loja.
       </p>
