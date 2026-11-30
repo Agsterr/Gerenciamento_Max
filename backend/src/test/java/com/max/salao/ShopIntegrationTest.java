@@ -297,6 +297,17 @@ class ShopIntegrationTest {
         assertThat(report.at("/products/0/name").asText()).isEqualTo("Sérum");
         assertThat(report.at("/products/0/quantity").asLong()).isEqualTo(5);
         call(rep.token(), get("/api/representative/shop/report?from=2026-12-10&to=2026-12-01"), null, status().isUnprocessableEntity());
+
+        // o salão vê o mesmo, por vendedor: o que comprou, vendeu, a comissão e quanto deve
+        JsonNode mine = call(salon.token(), get("/api/shop/report"), null, status().isOk());
+        assertThat(mine.at("/salons/0/salonName").asText()).isEqualTo("Lia");
+        assertThat(mine.at("/totals/ownTotalCents").asLong()).isEqualTo(12000);
+        assertThat(mine.at("/totals/commissionCents").asLong()).isEqualTo(12000);
+        assertThat(mine.at("/totals/owedNowCents").asLong()).isEqualTo(14000);
+        // o Pix que a cliente fez ao vendedor não conta como pagamento do salão; o abatimento conta
+        assertThat(mine.at("/totals/receivedCents").asLong()).isZero();
+        assertThat(mine.at("/totals/discountedCents").asLong()).isEqualTo(4000);
+        call(rep.token(), get("/api/shop/report"), null, status().isForbidden());
     }
 
     private Map<String, Object> order(long productId, int qty, String neighborhood) {

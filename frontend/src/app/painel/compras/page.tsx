@@ -32,9 +32,14 @@ export default function PurchasesPage() {
   return (
     <>
       <PageHeader title="Minhas compras">
-        <Link href="/painel/loja" className="bg-brand shadow-glow rounded-xl px-4 py-2 font-bold text-white">
-          Ir para a loja
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/painel/compras/relatorio" className="rounded-xl bg-white px-4 py-2 font-bold text-brand-ink ring-1 ring-[#F1E3EB]">
+            Relatório
+          </Link>
+          <Link href="/painel/loja" className="bg-brand shadow-glow rounded-xl px-4 py-2 font-bold text-white">
+            Ir para a loja
+          </Link>
+        </div>
       </PageHeader>
       {balance && (
         <div className="mb-4 grid grid-cols-2 gap-3">

@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, Select, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
+import { ShopReportView } from "@/components/ShopReportView";
 import { formatCents, formatDate, formatDateTime, parseCents, COMMISSION_METHOD, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
 import type { ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -36,7 +37,7 @@ export default function RepShopPage() {
             </button>
           ))}
         </div>
-        {tab === "orders" ? <Orders /> : tab === "products" ? <Products /> : <Report />}
+        {tab === "orders" ? <Orders /> : tab === "products" ? <Products /> : <ShopReportView who="rep" />}
     </>
   );
 }
@@ -691,163 +692,3 @@ function CommissionActions({ order: o, onSettle }: { order: ShopOrder; onSettle:
   );
 }
 
-// ---------------------------------------------------------------- relatório
-
-type ReportRow = {
-  salonId: number | null;
-  salonName: string;
-  ownOrders: number;
-  ownTotalCents: number;
-  customerOrders: number;
-  customerTotalCents: number;
-  commissionCents: number;
-  commissionCashCents: number;
-  commissionDiscountCents: number;
-  commissionRetainedCents: number;
-  commissionOpenCents: number;
-  receivedCents: number;
-  discountedCents: number;
-  owedNowCents: number;
-};
-type ShopReport = { from: string; to: string; totals: ReportRow; salons: ReportRow[]; products: { name: string; quantity: number; totalCents: number }[] };
-
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-/** Período pronto: este mês, mês passado ou os últimos 90 dias. */
-function period(kind: string): [string, string] {
-  const now = new Date();
-  if (kind === "last") return [iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), iso(new Date(now.getFullYear(), now.getMonth(), 0))];
-  if (kind === "90") return [iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 89)), iso(now)];
-  return [iso(new Date(now.getFullYear(), now.getMonth(), 1)), iso(now)];
-}
-
-/** Relatório da loja: o que foi para os salões (consumo), vendas às clientes, comissões, recebimentos e saldo de cada salão. */
-function Report() {
-  const [kind, setKind] = useState("month");
-  const [range, setRange] = useState<[string, string]>(period("month"));
-  const { data: r, error } = useApi<ShopReport>(`/api/representative/shop/report?from=${range[0]}&to=${range[1]}`);
-
-  function csv() {
-    if (!r) return;
-    const money = (c: number) => (c / 100).toFixed(2).replace(".", ",");
-    const head = ["Salão", "Pedidos de consumo", "Valor consumo", "Vendas às clientes", "Valor vendas", "Comissão do salão",
-      "Comissão em dinheiro", "Comissão abatida", "Comissão retida pelo salão", "Comissão em aberto", "Recebido", "Abatido", "Salão deve hoje"];
-    const line = (x: ReportRow) => [x.salonName, x.ownOrders, money(x.ownTotalCents), x.customerOrders, money(x.customerTotalCents),
-      money(x.commissionCents), money(x.commissionCashCents), money(x.commissionDiscountCents), money(x.commissionRetainedCents),
-      money(x.commissionOpenCents), money(x.receivedCents), money(x.discountedCents), money(x.owedNowCents)];
-    const rows = [head, ...r.salons.map(line), line(r.totals)].map((c) => c.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";"));
-    const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `relatorio-loja-${r.from}-a-${r.to}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
-  return (
-    <div className="space-y-4">
-      <Card className="print:hidden">
-        <div className="flex flex-wrap items-end gap-2">
-          <Select
-            label="Período"
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value);
-              if (e.target.value !== "custom") setRange(period(e.target.value));
-            }}
-          >
-            <option value="month">Este mês</option>
-            <option value="last">Mês passado</option>
-            <option value="90">Últimos 90 dias</option>
-            <option value="custom">Escolher datas</option>
-          </Select>
-          {kind === "custom" && (
-            <>
-              <Field label="De" type="date" value={range[0]} onChange={(e) => setRange([e.target.value, range[1]])} />
-              <Field label="Até" type="date" value={range[1]} onChange={(e) => setRange([range[0], e.target.value])} />
-            </>
-          )}
-          <div className="ml-auto flex gap-2">
-            <Button variant="secondary" onClick={() => window.print()}>
-              Imprimir
-            </Button>
-            <Button onClick={csv} disabled={!r}>
-              Baixar planilha
-            </Button>
-          </div>
-        </div>
-      </Card>
-      <ErrorMessage message={error} />
-      {r && (
-        <>
-          <p className="text-sm font-semibold text-zinc-600">
-            {formatDate(r.from)} a {formatDate(r.to)}
-          </p>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Consumo dos salões" value={formatCents(r.totals.ownTotalCents)} hint={`${r.totals.ownOrders} pedido(s)`} />
-            <Stat label="Vendas às clientes" value={formatCents(r.totals.customerTotalCents)} hint={`${r.totals.customerOrders} pedido(s)`} />
-            <Stat label="Recebido" value={formatCents(r.totals.receivedCents)} hint="baixas no período" />
-            <Stat label="Abatido de comissões" value={formatCents(r.totals.discountedCents)} hint="descontado das dívidas" />
-            <Stat label="Comissões dos salões" value={formatCents(r.totals.commissionCents)} hint="das vendas às clientes" />
-            <Stat label="Comissão a acertar" value={formatCents(r.totals.commissionOpenCents)} hint="ainda não paga" />
-            <Stat label="Salões devem hoje" value={formatCents(r.totals.owedNowCents)} hint="saldo atual, todos os períodos" />
-          </div>
-
-          <Card>
-            <h2 className="mb-2 text-lg font-extrabold text-brand-ink">Por salão</h2>
-            {r.salons.length === 0 ? (
-              <Empty>Nenhum movimento no período.</Empty>
-            ) : (
-              <div className="divide-y divide-zinc-100">
-                {r.salons.map((x) => (
-                  <div key={x.salonId ?? x.salonName} className="py-3 text-sm">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-base font-extrabold text-brand-ink">{x.salonName}</p>
-                      <p className={x.owedNowCents > 0 ? "font-extrabold text-brand-rose" : "text-zinc-500"}>
-                        Deve hoje: {formatCents(x.owedNowCents)}
-                      </p>
-                    </div>
-                    <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5 text-zinc-600 sm:grid-cols-3">
-                      <span>
-                        Consumo: <b className="text-zinc-800">{formatCents(x.ownTotalCents)}</b> ({x.ownOrders})
-                      </span>
-                      <span>
-                        Vendas às clientes: <b className="text-zinc-800">{formatCents(x.customerTotalCents)}</b> ({x.customerOrders})
-                      </span>
-                      <span>
-                        Recebido: <b className="text-emerald-700">{formatCents(x.receivedCents)}</b>
-                      </span>
-                      <span>
-                        Comissão do salão: <b className="text-zinc-800">{formatCents(x.commissionCents)}</b>
-                      </span>
-                      {x.commissionCashCents > 0 && <span>· em dinheiro: {formatCents(x.commissionCashCents)}</span>}
-                      {x.commissionDiscountCents > 0 && <span>· abatida: {formatCents(x.commissionDiscountCents)}</span>}
-                      {x.commissionRetainedCents > 0 && <span>· retida no salão: {formatCents(x.commissionRetainedCents)}</span>}
-                      {x.commissionOpenCents > 0 && <span className="font-semibold text-amber-700">· a acertar: {formatCents(x.commissionOpenCents)}</span>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-
-          {r.products.length > 0 && (
-            <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-brand-ink">Produtos no período</h2>
-              <ul className="divide-y divide-zinc-100 text-sm">
-                {r.products.map((p) => (
-                  <li key={p.name} className="flex justify-between gap-3 py-2">
-                    <span>
-                      <b>{p.quantity}</b> × {p.name}
-                    </span>
-                    <span className="font-semibold">{formatCents(p.totalCents)}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-        </>
-      )}
-    </div>
-  );
-}

@@ -390,6 +390,22 @@ public class ShopService {
 
     @Transactional(readOnly = true)
     public Report report(long repId, LocalDate from, LocalDate to) {
+        return buildReport(orders("o.representative_id = ?", new Object[] {repId}), OrderView::salonId, OrderView::salonName, from, to, true);
+    }
+
+    /**
+     * Relatório do salão no período, por vendedor: o que comprou para consumo, o que vendeu às clientes, a comissão
+     * (recebida em dinheiro, abatida, retida no salão ou a receber), o que pagou e quanto deve hoje a cada um.
+     */
+    @Transactional(readOnly = true)
+    public Report salonReport(long salonId, LocalDate from, LocalDate to) {
+        // pagamento que a cliente fez direto ao vendedor não é pagamento do salão
+        return buildReport(orders("o.salon_id = ?", new Object[] {salonId}), OrderView::vendorId, OrderView::vendorName, from, to, false);
+    }
+
+    private Report buildReport(List<OrderView> all, java.util.function.Function<OrderView, Long> key,
+                               java.util.function.Function<OrderView, String> label, LocalDate from, LocalDate to,
+                               boolean countCustomerPayments) {
         LocalDate end = to == null ? LocalDate.now() : to;
         LocalDate start = from == null ? end.withDayOfMonth(1) : from;
         if (start.isAfter(end)) {
@@ -397,17 +413,20 @@ public class ShopService {
         }
         java.time.LocalDateTime a = start.atStartOfDay();
         java.time.LocalDateTime b = end.plusDays(1).atStartOfDay();
-        List<OrderView> all = orders("o.representative_id = ?", new Object[] {repId});
-        Map<Long, long[]> acc = new LinkedHashMap<>(); // índices: ver nomes abaixo
+        Map<Long, long[]> acc = new LinkedHashMap<>();
         Map<Long, String> names = new LinkedHashMap<>();
         Map<String, long[]> products = new LinkedHashMap<>();
         for (OrderView o : all) {
-            long[] v = acc.computeIfAbsent(o.salonId(), k -> new long[13]);
-            names.putIfAbsent(o.salonId(), o.salonName());
+            long[] v = acc.computeIfAbsent(key.apply(o), k -> new long[13]);
+            names.putIfAbsent(key.apply(o), label.apply(o));
             if (!"CANCELED".equals(o.status())) {
                 v[12] += "CUSTOMER".equals(o.origin()) && "DIRECT".equals(o.delivery()) ? 0 : o.balanceCents();
             }
+            boolean paidByCustomer = "CUSTOMER".equals(o.origin()) && "DIRECT".equals(o.delivery());
             for (PaymentView pay : o.payments()) {
+                if (paidByCustomer && !countCustomerPayments) {
+                    continue;
+                }
                 if (!pay.createdAt().isBefore(a) && pay.createdAt().isBefore(b)) {
                     if ("Abatimento de comissão".equals(pay.method())) {
                         v[11] += pay.amountCents();

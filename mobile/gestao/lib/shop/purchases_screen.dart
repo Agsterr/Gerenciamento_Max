@@ -4,6 +4,7 @@ import 'package:salao_core/salao_core.dart';
 
 import '../session.dart';
 import 'shop_models.dart';
+import 'shop_report_screen.dart';
 
 /// "Minhas compras": pedidos do salão separados por vendedor (com o que deve a cada um) e as vendas às clientes.
 class PurchasesScreen extends StatefulWidget {
@@ -81,7 +82,13 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final saleCommission = _sales.where((o) => o.delivery == 'DIRECT' && o.status == 'DELIVERED' && !o.commissionSettled).fold<int>(0, (s, o) => s + o.commissionCents);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Minhas compras')),
+      appBar: AppBar(title: const Text('Minhas compras'), actions: [
+        TextButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ShopReportScreen(session: widget.session))),
+          icon: const Icon(Icons.bar_chart_rounded),
+          label: const Text('Relatório'),
+        ),
+      ]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(

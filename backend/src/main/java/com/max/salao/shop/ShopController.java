@@ -208,6 +208,13 @@ public class ShopController {
         shop.setShowcase(TenantContext.get(), id, req.on());
     }
 
+    /** Relatório do salão no período (padrão: mês atual), por vendedor. */
+    @GetMapping("/api/shop/report")
+    public ShopService.Report salonReport(@RequestParam(required = false) java.time.LocalDate from,
+                                          @RequestParam(required = false) java.time.LocalDate to) {
+        return shop.salonReport(TenantContext.get(), from, to);
+    }
+
     @GetMapping("/api/shop/customer-orders")
     public List<ShopService.OrderView> customerOrders() {
         return shop.salonCustomerOrders(TenantContext.get());
