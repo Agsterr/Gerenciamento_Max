@@ -23,10 +23,14 @@ class ShopProduct {
         hidden = j['hidden'] as bool? ?? false,
         showcase = j['showcase'] as bool? ?? false,
         vendorId = _i(j['vendorId']),
-        deliveryDays = (j['deliveryDays'] as num?)?.toInt();
+        deliveryDays = (j['deliveryDays'] as num?)?.toInt(),
+        customerAllowed = j['customerAllowed'] as bool? ?? true;
 
   /// Prazo de entrega em dias: 0 = no dia; nulo = a combinar.
   final int? deliveryDays;
+
+  /// false = só para uso do salão (o vendedor não libera para as clientes).
+  final bool customerAllowed;
   final int id;
   final String name;
   final String? description;

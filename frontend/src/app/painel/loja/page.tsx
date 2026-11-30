@@ -217,7 +217,10 @@ function ProductCard({ p, vendorName, qty, onQty, onVisible, onShowcase }: { p: 
           <p className="font-extrabold text-emerald-700">{formatCents(p.gainCents)}</p>
         </div>
       </div>
-      {!p.hidden && (
+      {!p.hidden && !p.customerAllowed && (
+        <p className="mt-3 rounded-xl bg-zinc-50 px-3 py-2 text-xs text-zinc-600">Produto para uso do salão: o vendedor não libera para as clientes.</p>
+      )}
+      {!p.hidden && p.customerAllowed && (
         <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-xl bg-[#FFF1F6] px-3 py-2 text-sm font-semibold text-brand-ink">
           <input type="checkbox" className="mt-0.5" checked={p.showcase} onChange={(e) => onShowcase(e.target.checked)} />
           <span>

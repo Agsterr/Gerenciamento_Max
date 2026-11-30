@@ -492,6 +492,13 @@ class ShopIntegrationTest {
         assertThat(call(null, get(base + "/shop-products"), null, status().isOk())).isEmpty();
         call(salon.token(), put("/api/shop/products/" + serum + "/showcase"), Map.of("on", true), status().isNoContent());
 
+        // produto "só para o salão": não vai para as clientes, nem automático nem marcado pelo salão
+        long pro = call(rep.token(), post("/api/representative/shop/products"), Map.of("name", "Descolorante Pro", "costCents", 2000,
+                "suggestedCents", 3000, "active", true, "autoShowcase", true, "customerAllowed", false), status().isCreated()).get("id").asLong();
+        call(salon.token(), put("/api/shop/products/" + pro + "/showcase"), Map.of("on", true), status().isUnprocessableEntity());
+        assertThat(call(null, get(base + "/shop-products"), null, status().isOk()).toString()).doesNotContain("Descolorante Pro");
+        assertThat(call(salon.token(), get("/api/shop/catalog"), null, status().isOk()).toString()).contains("Descolorante Pro");
+
         // o salão escolhe receber e repassar: a venda já nasce "no salão" e a cliente retira lá (sem bairro)
         long repId = call(salon.token(), get("/api/shop/catalog"), null, status().isOk()).at("/vendors/0/id").asLong();
         call(salon.token(), put("/api/shop/vendors/" + repId + "/delivery"), Map.of("delivery", "SALON"), status().isOk());

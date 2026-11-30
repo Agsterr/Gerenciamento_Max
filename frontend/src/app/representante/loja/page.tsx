@@ -346,7 +346,7 @@ function PaymentModal({ order, onClose, onSaved }: { order: ShopOrder; onClose: 
 
 // ---------------------------------------------------------------- produtos
 
-const EMPTY = { name: "", description: "", kind: "PRODUCT", category: "", cost: "", suggested: "", promo: "", promoUntil: "", active: true, deliveryDays: "", autoShowcase: false };
+const EMPTY = { name: "", description: "", kind: "PRODUCT", category: "", cost: "", suggested: "", promo: "", promoUntil: "", active: true, deliveryDays: "", autoShowcase: false, customerAllowed: true };
 
 function Products() {
   const { data: products, error, reload } = useApi<ShopProduct[]>("/api/representative/shop/products");
@@ -375,7 +375,11 @@ function Products() {
                 <p className="font-extrabold text-brand-ink">{p.name}</p>
                 <p className="text-sm text-zinc-600">{p.category ?? (p.kind === "EQUIPMENT" ? "Equipamento" : "Produto")}</p>
                 <p className="text-xs font-semibold text-sky-800">{deliveryTerm(p.deliveryDays) ?? "Entrega a combinar"}</p>
-                {p.autoShowcase && <p className="text-xs font-semibold text-violet-700">Na vitrine das clientes dos salões</p>}
+                {!p.customerAllowed ? (
+                  <p className="text-xs font-semibold text-zinc-500">Só para uso do salão</p>
+                ) : (
+                  p.autoShowcase && <p className="text-xs font-semibold text-violet-700">Na vitrine das clientes dos salões</p>
+                )}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {p.tags.map((t) => (
                     <Badge key={t} className={SHOP_TAGS[t]?.[1] ?? "bg-zinc-100"}>
@@ -446,7 +450,7 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
     product
       ? { name: product.name, description: product.description ?? "", kind: product.kind, category: product.category ?? "", cost: money(product.costCents),
           suggested: money(product.suggestedCents), promo: money(product.promoCents), promoUntil: product.promoUntil ?? "", active: product.active,
-          deliveryDays: product.deliveryDays == null ? "" : String(product.deliveryDays), autoShowcase: product.autoShowcase }
+          deliveryDays: product.deliveryDays == null ? "" : String(product.deliveryDays), autoShowcase: product.autoShowcase, customerAllowed: product.customerAllowed }
       : EMPTY,
   );
   const [file, setFile] = useState<File>();
@@ -469,6 +473,7 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
               active: f.active,
               deliveryDays: f.deliveryDays === "" ? null : Number(f.deliveryDays),
               autoShowcase: f.autoShowcase,
+              customerAllowed: f.customerAllowed,
             };
             const saved = product
               ? await api.put<ShopProduct>(`/api/representative/shop/products/${product.id}`, body)
@@ -516,15 +521,36 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} /> Aparece na loja dos salões
         </label>
-        <label className="flex items-start gap-2 rounded-xl bg-[#FFF1F6] px-3 py-2 text-sm font-semibold">
-          <input type="checkbox" className="mt-0.5" checked={f.autoShowcase} onChange={(e) => set("autoShowcase", e.target.checked)} />
-          <span>
-            Aparecer na hora para as clientes dos salões
-            <span className="block text-xs font-normal text-zinc-600">
-              Entra sozinho na página de agendamento de todos os seus salões, pelo preço sugerido. Cada salão pode tirar da dele.
-            </span>
-          </span>
-        </label>
+<fieldset className="rounded-xl bg-[#FFF1F6] px-3 py-2 text-sm">
+          <legend className="px-1 font-semibold text-brand-ink">Para as clientes dos salões</legend>
+          {(
+            [
+              ["salon", "Só para o salão", "Uso profissional: a cliente nunca vê."],
+              ["choose", "O salão escolhe", "Não aparece sozinho; cada cabeleireira decide se mostra."],
+              ["auto", "Aparecer na hora", "Entra sozinho na vitrine de todos os salões; cada um pode tirar."],
+            ] as const
+          ).map(([k, title, text]) => {
+            const current = !f.customerAllowed ? "salon" : f.autoShowcase ? "auto" : "choose";
+            return (
+              <label key={k} className="flex cursor-pointer items-start gap-2 py-1">
+                <input
+                  type="radio"
+                  name="visibility"
+                  className="mt-0.5"
+                  checked={current === k}
+                  onChange={() => {
+                    set("customerAllowed", k !== "salon");
+                    set("autoShowcase", k === "auto");
+                  }}
+                />
+                <span>
+                  <span className="font-semibold">{title}</span>
+                  <span className="block text-xs text-zinc-600">{text}</span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
         <ErrorMessage message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>

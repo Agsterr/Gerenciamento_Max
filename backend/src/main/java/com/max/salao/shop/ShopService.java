@@ -38,7 +38,8 @@ public class ShopService {
     public record ProductRequest(String name, String description, String kind, String category, int costCents,
                                  int suggestedCents, Integer promoCents, LocalDate promoUntil, boolean active,
                                  /* prazo de entrega em dias: 0 = entrega no dia; nulo = a combinar */ Integer deliveryDays,
-                                 /* aparece na hora na vitrine das clientes de todos os salões */ Boolean autoShowcase) {
+                                 /* aparece na hora na vitrine das clientes de todos os salões */ Boolean autoShowcase,
+                                 /* false = só para uso do salão, nunca vai para as clientes */ Boolean customerAllowed) {
     }
 
     /** Produto como o representante vê (todos os campos) e como o salão vê (sem o que é só do representante). */
@@ -46,7 +47,7 @@ public class ShopService {
                               int suggestedCents, Integer promoCents, LocalDate promoUntil, int priceCents,
                               int gainCents, boolean onPromo, boolean isNew, List<String> tags, String imageUrl,
                               String thumbUrl, boolean active, boolean hidden, boolean showcase, Long vendorId,
-                              Integer deliveryDays, boolean autoShowcase) {
+                              Integer deliveryDays, boolean autoShowcase, boolean customerAllowed) {
     }
 
     /** Vendedor (representante) que o salão pode comprar: o titular e quem o salão aceitou convidar. */
@@ -169,6 +170,7 @@ public class ShopService {
         Integer promo = r.promoCents();
         LocalDate promoUntil = promo == null ? null : r.promoUntil();
         Integer deliveryDays = r.deliveryDays();
+        boolean allowed = r.customerAllowed() == null || r.customerAllowed(); // nulo = como antes (pode ir para as clientes)
         if (deliveryDays != null && (deliveryDays < 0 || deliveryDays > 90)) {
             throw new BusinessException("Prazo de entrega entre 0 (no dia) e 90 dias");
         }
@@ -176,7 +178,8 @@ public class ShopService {
             GeneratedKeyHolder keys = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 var ps = con.prepareStatement("insert into shop_product (representative_id, name, description, kind, category, "
-                        + "cost_cents, suggested_cents, promo_cents, promo_until, active, delivery_days, auto_showcase) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                        + "cost_cents, suggested_cents, promo_cents, promo_until, active, delivery_days, auto_showcase, customer_allowed) "
+                        + "values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         Statement.RETURN_GENERATED_KEYS);
                 ps.setLong(1, repId);
                 ps.setString(2, name);
@@ -189,15 +192,18 @@ public class ShopService {
                 ps.setObject(9, promoUntil == null ? null : Date.valueOf(promoUntil));
                 ps.setBoolean(10, r.active());
                 ps.setObject(11, deliveryDays);
-                ps.setBoolean(12, Boolean.TRUE.equals(r.autoShowcase()));
+                ps.setBoolean(12, allowed && Boolean.TRUE.equals(r.autoShowcase()));
+                ps.setBoolean(13, allowed);
                 return ps;
             }, keys);
             id = ((Number) keys.getKeys().get("id")).longValue();
         } else {
             int n = jdbc.update("update shop_product set name=?, description=?, kind=?, category=?, cost_cents=?, suggested_cents=?, "
-                            + "promo_cents=?, promo_until=?, active=?, delivery_days=?, auto_showcase=? where id=? and representative_id=?",
+                            + "promo_cents=?, promo_until=?, active=?, delivery_days=?, auto_showcase=?, customer_allowed=? "
+                            + "where id=? and representative_id=?",
                     name, blank(r.description()), kind, category, r.costCents(), r.suggestedCents(), promo,
-                    promoUntil == null ? null : Date.valueOf(promoUntil), r.active(), deliveryDays, Boolean.TRUE.equals(r.autoShowcase()), id, repId);
+                    promoUntil == null ? null : Date.valueOf(promoUntil), r.active(), deliveryDays,
+                    allowed && Boolean.TRUE.equals(r.autoShowcase()), allowed, id, repId);
             if (n == 0) {
                 throw new NotFoundException("Produto não encontrado");
             }
@@ -929,7 +935,7 @@ public class ShopService {
                 continue;
             }
             List<ProductView> products = jdbc.query("select p.*, (h.product_id is not null) as hidden, "
-                    + "(coalesce(sc.visible, p.auto_showcase)) as showcase from shop_product p "
+                    + "(p.customer_allowed and coalesce(sc.visible, p.auto_showcase)) as showcase from shop_product p "
                     + "left join shop_hidden h on h.product_id = p.id and h.salon_id = ? "
                     + "left join shop_showcase sc on sc.product_id = p.id and sc.salon_id = ? "
                     + "where p.representative_id = ? and p.active order by p.created_at desc, p.id desc",
@@ -969,6 +975,9 @@ public class ShopService {
         if (!isVendorProduct(salonId, productId, true)) {
             throw new NotFoundException("Produto não encontrado");
         }
+        if (on && Boolean.FALSE.equals(jdbc.queryForObject("select customer_allowed from shop_product where id = ?", Boolean.class, productId))) {
+            throw new BusinessException("O vendedor deixou esse produto só para uso do salão");
+        }
         // guarda a escolha do salão (também para tirar um produto que o vendedor pôs na vitrine de todos)
         jdbc.update("insert into shop_showcase (salon_id, product_id, visible) values (?, ?, ?) "
                 + "on conflict (salon_id, product_id) do update set visible = excluded.visible", salonId, productId, on);
@@ -986,7 +995,7 @@ public class ShopService {
             String delivery = salonDelivery(salonId, rep);
             // marcado pelo salão, ou automático do vendedor que o salão não tirou
             out.addAll(jdbc.query("select p.* from shop_product p left join shop_showcase sc on sc.product_id = p.id and sc.salon_id = ? "
-                    + "where p.representative_id = ? and p.active and p.suggested_cents > 0 and coalesce(sc.visible, p.auto_showcase) "
+                    + "where p.representative_id = ? and p.active and p.suggested_cents > 0 and p.customer_allowed and coalesce(sc.visible, p.auto_showcase) "
                     + "and not exists (select 1 from shop_hidden h where h.product_id = p.id and h.salon_id = ?) "
                     + "order by p.created_at desc, p.id desc", (rs, i) -> {
                 ProductView p = product(rs, false);
@@ -1288,7 +1297,7 @@ public class ShopService {
                 cost, suggested, promo, until == null ? null : until.toLocalDate(), price, suggested - price, onPromo, isNew, tags,
                 rs.getString("image_url"), rs.getString("thumb_url"), rs.getBoolean("active"), withHidden && rs.getBoolean("hidden"),
                 withHidden && rs.getBoolean("showcase"), rs.getLong("representative_id"), (Integer) rs.getObject("delivery_days"),
-                rs.getBoolean("auto_showcase"));
+                rs.getBoolean("auto_showcase"), rs.getBoolean("customer_allowed"));
     }
 
     private LocalDateTime now() {

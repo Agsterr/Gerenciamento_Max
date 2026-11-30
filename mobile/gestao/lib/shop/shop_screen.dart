@@ -465,14 +465,21 @@ class _ProductCard extends StatelessWidget {
                 _Price('Seu ganho', cents(p.gainCents), color: Brand.success),
               ]),
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: p.showcase,
-                onChanged: onShowcase,
-                title: const Text('Mostrar para minhas clientes'),
-                subtitle: const Text('Na sua página de agendamento. O pedido vai direto ao vendedor.'),
-              ),
+              if (!p.customerAllowed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text('Produto para uso do salão: o vendedor não libera para as clientes.',
+                      style: text.bodySmall?.copyWith(color: Brand.muted)),
+                )
+              else
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: p.showcase,
+                  onChanged: onShowcase,
+                  title: const Text('Mostrar para minhas clientes'),
+                  subtitle: const Text('Na sua página de agendamento. O pedido vai direto ao vendedor.'),
+                ),
               if (p.showcase && !p.hidden)
                 Align(
                   alignment: Alignment.centerLeft,

@@ -620,6 +620,8 @@ export type ShopProduct = {
   deliveryDays: number | null;
   /** O representante pôs na vitrine das clientes de todos os salões (o salão pode tirar). */
   autoShowcase: boolean;
+  /** false = só para uso do salão: nunca aparece para as clientes. */
+  customerAllowed: boolean;
 };
 
 export type ShopVendor = {
