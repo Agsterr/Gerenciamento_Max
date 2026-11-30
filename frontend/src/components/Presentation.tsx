@@ -762,7 +762,7 @@ function Rep({ code }: { code?: string }) {
               <li>• Os salões pedem pelo app; as clientes deles também compram, e você escolhe se entrega na casa ou no salão.</li>
               <li>• Acertos com cada salão, prazos de pagamento, descontos e avisos de promoção no celular deles.</li>
               <li>• Relatório com gráficos e quem está há tempo sem comprar.</li>
-              <li>• 7 dias grátis; depois, R$&nbsp;49,90 por mês (Pix, boleto ou cartão).</li>
+              <li>• 15 dias grátis; depois, R$&nbsp;49,90 por mês (Pix, boleto ou cartão).</li>
             </ul>
           </div>
           <div className="mx-auto flex gap-3">

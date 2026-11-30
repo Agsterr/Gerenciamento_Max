@@ -75,7 +75,7 @@ O valor se muda no Play Console (plano base da assinatura `salao_max_mensal`), n
 
 ## Loja do representante (R$ 49,90/mês pelo Asaas)
 
-- O representante tem **7 dias de teste** a partir da primeira vez que abre a loja (`SHOP_TRIAL_DAYS`) e depois paga
+- O representante tem **15 dias de teste** a partir da primeira vez que abre a loja (`SHOP_TRIAL_DAYS`) e depois paga
   `SHOP_PRICE_CENTS` (padrão 4990) por mês, pela mesma conta do Asaas dos salões (`ASAAS_API_KEY`, webhook `/api/asaas/webhook`).
 - A cobrança leva `externalReference = rep:<id do representante>`; o webhook separa pagamento de salão (`salon:<id>`) do da loja.
 - Sem assinatura (teste vencido): ele não cadastra produtos nem recebe pedidos novos e a vitrine dos salões pausa; pedidos,

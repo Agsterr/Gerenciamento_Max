@@ -123,7 +123,7 @@ export default function RepresentativeHome() {
           </div>
         ) : (
           <p className="mt-2 text-sm text-zinc-600">
-            Venda produtos e equipamentos para os salões que você indicou e para as clientes deles. <b>7 dias grátis</b> para experimentar.
+            Venda produtos e equipamentos para os salões que você indicou e para as clientes deles. <b>15 dias grátis</b> para experimentar.
           </p>
         )}
         <ul className="mt-3 space-y-1.5 text-sm text-zinc-700">

@@ -64,7 +64,7 @@ export default function RepresentativeSignUp() {
           <p className="mt-1">
             Com a loja, você cadastra produtos e equipamentos com foto e preço sugerido, e os salões fazem pedidos pelo app, separados
             por vendedor e organizados por bairro para a entrega. As clientes dos salões também compram. Acertos, prazos, descontos e
-            relatórios ficam no seu painel. Os primeiros 7 dias são grátis; depois, R$&nbsp;49,90 por mês.
+            relatórios ficam no seu painel. Os primeiros 15 dias são grátis; depois, R$&nbsp;49,90 por mês.
           </p>
           <div className="mt-3 flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}

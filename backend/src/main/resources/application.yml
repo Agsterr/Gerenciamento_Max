@@ -70,7 +70,7 @@ app:
   # Loja do representante: mensalidade (Asaas) e dias de teste grátis.
   shop:
     price-cents: ${SHOP_PRICE_CENTS:4990}
-    trial-days: ${SHOP_TRIAL_DAYS:7}
+    trial-days: ${SHOP_TRIAL_DAYS:15}
   # Captcha (Cloudflare Turnstile) nos cadastros de salão e de representante. Vazios = captcha desligado.
   turnstile:
     secret: ${TURNSTILE_SECRET:}

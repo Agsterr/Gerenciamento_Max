@@ -11,6 +11,6 @@ public record ShopProperties(Integer priceCents, Integer trialDays) {
 
     public ShopProperties {
         priceCents = priceCents == null ? 4990 : priceCents;
-        trialDays = trialDays == null ? 7 : trialDays;
+        trialDays = trialDays == null ? 15 : trialDays;
     }
 }

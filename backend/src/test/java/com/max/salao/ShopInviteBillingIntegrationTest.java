@@ -127,11 +127,11 @@ class ShopInviteBillingIntegrationTest {
         Salon salon = salon(rep.code());
         Map<String, Object> product = Map.of("name", "Shampoo", "costCents", 3000, "suggestedCents", 4500, "active", true);
 
-        // abrir a assinatura inicia o teste grátis de 7 dias
+        // abrir a assinatura inicia o teste grátis de 15 dias
         JsonNode plan = call(rep.token(), get("/api/representative/shop/plan"), null, status().isOk());
         assertThat(plan.get("status").asText()).isEqualTo("TRIAL");
         assertThat(plan.get("priceCents").asInt()).isEqualTo(4990);
-        assertThat(plan.get("daysLeft").asLong()).isBetween(6L, 7L);
+        assertThat(plan.get("daysLeft").asLong()).isBetween(14L, 15L);
         long productId = call(rep.token(), post("/api/representative/shop/products"), product, status().isCreated()).get("id").asLong();
         call(salon.token(), put("/api/shop/products/" + productId + "/showcase"), Map.of("on", true), status().isNoContent());
 
