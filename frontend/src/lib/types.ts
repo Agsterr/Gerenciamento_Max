@@ -616,6 +616,8 @@ export type ShopProduct = {
   /** O salão marcou para as clientes dele verem na página de agendamento. */
   showcase: boolean;
   vendorId: number;
+  /** Prazo de entrega em dias: 0 = entrega no dia; nulo = a combinar. */
+  deliveryDays: number | null;
 };
 
 export type ShopVendor = { id: number; name: string; paused: boolean; products: ShopProduct[]; categories: string[] };
@@ -658,6 +660,8 @@ export type ShopOrder = {
   dueCents: number;
   /** Prazo de pagamento definido pelo representante (AAAA-MM-DD); nulo = sem prazo. */
   dueDate: string | null;
+  /** Entrega prevista (AAAA-MM-DD); nulo = a combinar. */
+  deliveryDate: string | null;
 };
 
 export type ShopSummary = {
@@ -680,6 +684,8 @@ export type PublicShopProduct = {
   thumbUrl: string | null;
   vendorId: number;
   vendorName: string;
+  /** Prazo de entrega em dias: 0 = entrega no dia; nulo = a combinar. */
+  deliveryDays: number | null;
 };
 
 export type ShopPlan = {

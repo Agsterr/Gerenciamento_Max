@@ -170,3 +170,24 @@ export function dueLabel(due: string | null, balanceCents: number): { text: stri
   if (due === t) return { text: "Vence hoje", tone: "bg-amber-100 text-amber-900" };
   return { text: `Pagar até ${formatDate(due)}`, tone: "bg-sky-100 text-sky-800" };
 }
+
+/** Prazo de entrega do produto: "Entrega no dia", "Entrega em até 7 dias" ou nulo (a combinar). */
+export function deliveryTerm(days: number | null | undefined): string | null {
+  if (days == null) return null;
+  if (days === 0) return "Entrega no dia";
+  return days === 1 ? "Entrega em 1 dia" : `Entrega em até ${days} dias`;
+}
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** Situação da entrega do pedido: "Entrega hoje", "Entrega prevista 05/12" ou "Entrega atrasada (02/12)". */
+export function deliveryLabel(date: string | null, status: string): { text: string; tone: string; when: "today" | "late" | "later" } | null {
+  if (!date || status === "DELIVERED" || status === "CANCELED") return null;
+  const t = todayIso();
+  if (date < t) return { text: `Entrega atrasada (${formatDate(date)})`, tone: "bg-rose-100 text-rose-800", when: "late" };
+  if (date === t) return { text: "Entrega hoje", tone: "bg-amber-100 text-amber-900", when: "today" };
+  return { text: `Entrega prevista ${formatDate(date)}`, tone: "bg-sky-100 text-sky-800", when: "later" };
+}

@@ -6,7 +6,7 @@ import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, Select, Stat } 
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ShopReportView } from "@/components/ShopReportView";
-import { formatCents, formatDate, formatDateTime, parseCents, COMMISSION_METHOD, dueLabel, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
+import { formatCents, formatDate, formatDateTime, parseCents, COMMISSION_METHOD, deliveryLabel, deliveryTerm, dueLabel, SHOP_CATEGORIES, SHOP_STATUS, SHOP_TAGS, whatsappLink } from "@/lib/format";
 import type { ShopAccount, ShopOrder, ShopPlan, ShopProduct, ShopSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -58,7 +58,10 @@ const NEXT: Record<string, [string, string] | undefined> = {
 function Orders() {
   const { data: summary, reload: reloadSummary } = useApi<ShopSummary>("/api/representative/shop/summary");
   const [filter, setFilter] = useState("");
-  const { data: orders, error, reload } = useApi<ShopOrder[]>(`/api/representative/shop/orders${filter ? `?status=${filter}` : ""}`);
+  const [when, setWhen] = useState<"" | "today" | "late">("");
+  const { data: allOrders, error, reload } = useApi<ShopOrder[]>(`/api/representative/shop/orders${filter ? `?status=${filter}` : ""}`);
+  const orders = allOrders?.filter((o) => !when || deliveryLabel(o.deliveryDate, o.status)?.when === when);
+  const countWhen = (w: "today" | "late") => allOrders?.filter((o) => deliveryLabel(o.deliveryDate, o.status)?.when === w).length ?? 0;
   const [msg, setMsg] = useState<string>();
   const [paying, setPaying] = useState<ShopOrder>();
 
@@ -112,6 +115,26 @@ function Orders() {
         </>
       )}
 
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["", "Todas as entregas"],
+            ["today", `Entregar hoje (${countWhen("today")})`],
+            ["late", `Atrasadas (${countWhen("late")})`],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setWhen(k)}
+            className={`rounded-full px-3 py-1.5 text-sm font-bold ${
+              when === k ? "bg-night text-white" : k === "late" && countWhen("late") > 0 ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200" : "bg-white text-brand-muted ring-1 ring-zinc-200"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="max-w-xs">
         <Select label="Situação" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="">Todos</option>
@@ -150,6 +173,9 @@ function Orders() {
                   <div className="flex flex-col items-end gap-1">
                     <Badge className={color}>{label}</Badge>
                     {o.origin === "CUSTOMER" && <Badge className="bg-sky-100 text-sky-800">Cliente do salão</Badge>}
+                    {deliveryLabel(o.deliveryDate, o.status) && (
+                      <Badge className={deliveryLabel(o.deliveryDate, o.status)!.tone}>{deliveryLabel(o.deliveryDate, o.status)!.text}</Badge>
+                    )}
                   </div>
                 </div>
                 <ul className="mt-3 divide-y divide-zinc-100 text-sm">
@@ -164,6 +190,9 @@ function Orders() {
                 </ul>
                 {o.note && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Obs.: {o.note}</p>}
                 {o.origin === "CUSTOMER" && <DeliveryChoice order={o} onChange={(d) => act(() => api.put(`/api/representative/shop/orders/${o.id}/delivery`, { delivery: d }))} />}
+                {o.status !== "DELIVERED" && o.status !== "CANCELED" && (
+                  <DeliveryDateControl order={o} onSet={(body) => act(() => api.put(`/api/representative/shop/orders/${o.id}/delivery-date`, body))} />
+                )}
                 {o.status !== "CANCELED" && (o.origin === "SALON" || o.delivery === "SALON") && (
                   <DueControl order={o} onSet={(body) => act(() => api.put(`/api/representative/shop/orders/${o.id}/due`, body))} />
                 )}
@@ -298,7 +327,7 @@ function PaymentModal({ order, onClose, onSaved }: { order: ShopOrder; onClose: 
 
 // ---------------------------------------------------------------- produtos
 
-const EMPTY = { name: "", description: "", kind: "PRODUCT", category: "", cost: "", suggested: "", promo: "", promoUntil: "", active: true };
+const EMPTY = { name: "", description: "", kind: "PRODUCT", category: "", cost: "", suggested: "", promo: "", promoUntil: "", active: true, deliveryDays: "" };
 
 function Products() {
   const { data: products, error, reload } = useApi<ShopProduct[]>("/api/representative/shop/products");
@@ -325,6 +354,7 @@ function Products() {
               <div className="min-w-0">
                 <p className="font-extrabold text-brand-ink">{p.name}</p>
                 <p className="text-sm text-zinc-600">{p.category ?? (p.kind === "EQUIPMENT" ? "Equipamento" : "Produto")}</p>
+                <p className="text-xs font-semibold text-sky-800">{deliveryTerm(p.deliveryDays) ?? "Entrega a combinar"}</p>
                 <div className="mt-1 flex flex-wrap gap-1">
                   {p.tags.map((t) => (
                     <Badge key={t} className={SHOP_TAGS[t]?.[1] ?? "bg-zinc-100"}>
@@ -379,7 +409,8 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
   const [f, setF] = useState(
     product
       ? { name: product.name, description: product.description ?? "", kind: product.kind, category: product.category ?? "", cost: money(product.costCents),
-          suggested: money(product.suggestedCents), promo: money(product.promoCents), promoUntil: product.promoUntil ?? "", active: product.active }
+          suggested: money(product.suggestedCents), promo: money(product.promoCents), promoUntil: product.promoUntil ?? "", active: product.active,
+          deliveryDays: product.deliveryDays == null ? "" : String(product.deliveryDays) }
       : EMPTY,
   );
   const [file, setFile] = useState<File>();
@@ -400,6 +431,7 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
               name: f.name, description: f.description, kind: f.kind, category: f.category, costCents: parseCents(f.cost),
               suggestedCents: parseCents(f.suggested), promoCents: f.promo ? parseCents(f.promo) : null, promoUntil: f.promo && f.promoUntil ? f.promoUntil : null,
               active: f.active,
+              deliveryDays: f.deliveryDays === "" ? null : Number(f.deliveryDays),
             };
             const saved = product
               ? await api.put<ShopProduct>(`/api/representative/shop/products/${product.id}`, body)
@@ -425,6 +457,7 @@ function ProductModal({ product, used, onClose, onSaved }: { product?: ShopProdu
           </Select>
         </div>
         <CategoryPicker kind={f.kind} used={used} value={f.category} onChange={(v) => set("category", v)} />
+        <DeliveryTermPicker value={f.deliveryDays} onChange={(v) => set("deliveryDays", v)} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Seu valor (R$)" inputMode="decimal" value={f.cost} onChange={(e) => set("cost", e.target.value)} required />
           <Field label="Preço sugerido de venda (R$)" inputMode="decimal" value={f.suggested} onChange={(e) => set("suggested", e.target.value)} required />
@@ -951,6 +984,85 @@ function DueControl({ order: o, onSet }: { order: ShopOrder; onSet: (body: { day
           <Field label="ou a data" type="date" onChange={(e) => e.target.value && (onSet({ date: e.target.value }), setCustom(false))} />
         </div>
       )}
+    </div>
+  );
+}
+
+const TERMS = ["0", "1", "2", "3", "5", "7", "10", "15", "30"];
+
+/** Prazo de entrega do produto: no dia, alguns dias, outro número ou a combinar. */
+function DeliveryTermPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [other, setOther] = useState(value !== "" && !TERMS.includes(value));
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Select
+        label="Prazo de entrega"
+        value={other ? "outro" : value}
+        onChange={(e) => {
+          if (e.target.value === "outro") {
+            setOther(true);
+          } else {
+            setOther(false);
+            onChange(e.target.value);
+          }
+        }}
+      >
+        <option value="">A combinar</option>
+        <option value="0">Entrega no dia</option>
+        {TERMS.slice(1).map((d) => (
+          <option key={d} value={d}>
+            {d === "1" ? "1 dia" : `Até ${d} dias`}
+          </option>
+        ))}
+        <option value="outro">Outro prazo</option>
+      </Select>
+      {other && (
+        <Field label="Dias" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 2))} />
+      )}
+    </div>
+  );
+}
+
+/** Entrega prevista do pedido: hoje, amanhã, alguns dias, uma data ou a combinar. */
+function DeliveryDateControl({ order: o, onSet }: { order: ShopOrder; onSet: (body: { days?: number; date?: string }) => void }) {
+  const label = deliveryLabel(o.deliveryDate, o.status);
+  return (
+    <div className="mt-3">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-brand-muted">Entrega</p>
+        {label ? <Badge className={label.tone}>{label.text}</Badge> : <span className="text-xs text-zinc-500">a combinar</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            [0, "Hoje"],
+            [1, "Amanhã"],
+            [2, "2 dias"],
+            [3, "3 dias"],
+            [7, "7 dias"],
+          ] as const
+        ).map(([d, l]) => (
+          <button
+            key={d}
+            type="button"
+            onClick={() => onSet({ days: d })}
+            className="rounded-lg bg-white px-2.5 py-1 text-sm font-bold text-brand-ink ring-1 ring-[#F1E3EB] hover:bg-[#FFF1F6]"
+          >
+            {l}
+          </button>
+        ))}
+        <input
+          type="date"
+          aria-label="Escolher a data de entrega"
+          onChange={(e) => e.target.value && onSet({ date: e.target.value })}
+          className="rounded-lg border border-[#F1E3EB] bg-white px-2 py-1 text-sm"
+        />
+        {o.deliveryDate && (
+          <button type="button" onClick={() => onSet({})} className="rounded-lg px-2 py-1 text-sm font-semibold text-zinc-500">
+            A combinar
+          </button>
+        )}
+      </div>
     </div>
   );
 }

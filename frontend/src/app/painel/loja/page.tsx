@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, Field, Modal, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatCents, SHOP_TAGS } from "@/lib/format";
+import { deliveryTerm, formatCents, SHOP_TAGS } from "@/lib/format";
 import type { SalonInvite, ShopCatalog, ShopOrder, ShopProduct } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -199,6 +199,7 @@ function ProductCard({ p, vendorName, qty, onQty, onVisible, onShowcase }: { p: 
       </div>
       <p className="font-extrabold text-brand-ink">{p.name}</p>
       {p.category && <p className="text-sm text-zinc-500">{p.category}</p>}
+      <p className="text-xs font-semibold text-sky-800">{deliveryTerm(p.deliveryDays) ?? "Entrega a combinar"}</p>
       {p.description && <p className="mt-1 line-clamp-3 text-sm text-zinc-600">{p.description}</p>}
       <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
         <div>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorMessage, PageHeader, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatCents, formatDate, formatDateTime, SHOP_STATUS, COMMISSION_METHOD, dueLabel, whatsappLink } from "@/lib/format";
+import { formatCents, formatDate, formatDateTime, SHOP_STATUS, COMMISSION_METHOD, deliveryLabel, dueLabel, whatsappLink } from "@/lib/format";
 import type { ShopAccount, ShopOrder } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -125,6 +125,9 @@ export default function PurchasesPage() {
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <Badge className={color}>{label}</Badge>
+                  {deliveryLabel(o.deliveryDate, o.status) && (
+                    <Badge className={deliveryLabel(o.deliveryDate, o.status)!.tone}>{deliveryLabel(o.deliveryDate, o.status)!.text}</Badge>
+                  )}
                   {o.status !== "CANCELED" && dueLabel(o.dueDate, o.balanceCents) && (
                     <Badge className={dueLabel(o.dueDate, o.balanceCents)!.tone}>{dueLabel(o.dueDate, o.balanceCents)!.text}</Badge>
                   )}
@@ -209,7 +212,12 @@ export default function PurchasesPage() {
                       <p className="text-xs font-bold uppercase tracking-wide text-brand-muted">Entrega: {o.vendorName}</p>
                       <p className="text-sm text-zinc-500">{formatDateTime(o.createdAt)}</p>
                     </div>
-                    <Badge className={color}>{label}</Badge>
+                    <div className="flex flex-col items-end gap-1">
+                      <Badge className={color}>{label}</Badge>
+                      {deliveryLabel(o.deliveryDate, o.status) && (
+                        <Badge className={deliveryLabel(o.deliveryDate, o.status)!.tone}>{deliveryLabel(o.deliveryDate, o.status)!.text}</Badge>
+                      )}
+                    </div>
                   </div>
                   <p className="mt-2 text-sm text-zinc-700">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
                   {o.delivery === "SALON" ? (

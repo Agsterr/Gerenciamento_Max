@@ -22,8 +22,11 @@ class ShopProduct {
         thumbUrl = j['thumbUrl'] as String?,
         hidden = j['hidden'] as bool? ?? false,
         showcase = j['showcase'] as bool? ?? false,
-        vendorId = _i(j['vendorId']);
+        vendorId = _i(j['vendorId']),
+        deliveryDays = (j['deliveryDays'] as num?)?.toInt();
 
+  /// Prazo de entrega em dias: 0 = no dia; nulo = a combinar.
+  final int? deliveryDays;
   final int id;
   final String name;
   final String? description;
@@ -98,6 +101,7 @@ class ShopOrder {
         delivery = j['delivery'] as String? ?? 'DIRECT',
         commissionMethod = j['commissionMethod'] as String?,
         dueDate = DateTime.tryParse(j['dueDate'] as String? ?? ''),
+        deliveryDate = DateTime.tryParse(j['deliveryDate'] as String? ?? ''),
         createdAt = DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
         contactName = j['contactName'] as String? ?? '',
         vendorId = _i(j['vendorId']),
@@ -121,6 +125,9 @@ class ShopOrder {
 
   /// Prazo de pagamento definido pelo vendedor (nulo = sem prazo).
   final DateTime? dueDate;
+
+  /// Entrega prevista (nulo = a combinar).
+  final DateTime? deliveryDate;
   final DateTime createdAt;
   final String contactName;
   final int vendorId;
@@ -139,6 +146,28 @@ class ShopOrder {
   if (d.isBefore(today)) return ('Vencido em ${dm(d)}', true);
   if (d == today) return ('Vence hoje', true);
   return ('Pagar até ${dm(d)}', false);
+}
+
+/// "Entrega no dia", "Entrega em até 7 dias" ou nulo (a combinar).
+String? deliveryTerm(int? days) => days == null
+    ? null
+    : days == 0
+        ? 'Entrega no dia'
+        : days == 1
+            ? 'Entrega em 1 dia'
+            : 'Entrega em até $days dias';
+
+/// Entrega do pedido: "Entrega hoje", "Entrega prevista 05/12" ou "Entrega atrasada (02/12)"; nulo se entregue/cancelado.
+/// O bool diz se é hoje ou atrasada (para destacar).
+(String, bool)? deliveryText(DateTime? date, String status) {
+  if (date == null || status == 'DELIVERED' || status == 'CANCELED') return null;
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final d = DateTime(date.year, date.month, date.day);
+  String dm(DateTime x) => '${x.day.toString().padLeft(2, '0')}/${x.month.toString().padLeft(2, '0')}';
+  if (d.isBefore(today)) return ('Entrega atrasada (${dm(d)})', true);
+  if (d == today) return ('Entrega hoje', true);
+  return ('Entrega prevista ${dm(d)}', false);
 }
 
 /// Como a comissão do salão foi acertada.

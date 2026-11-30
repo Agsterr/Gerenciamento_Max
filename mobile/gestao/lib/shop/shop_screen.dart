@@ -418,6 +418,8 @@ class _ProductCard extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(p.name, style: text.titleMedium),
                     if (p.category != null) Text(p.category!, style: text.bodySmall?.copyWith(color: Brand.muted)),
+                    Text(deliveryTerm(p.deliveryDays) ?? 'Entrega a combinar',
+                        style: text.labelSmall?.copyWith(color: Brand.muted, fontWeight: FontWeight.w700)),
                   ]),
                 ),
               ]),

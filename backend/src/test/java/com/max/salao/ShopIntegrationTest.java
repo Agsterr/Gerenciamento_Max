@@ -374,6 +374,32 @@ class ShopIntegrationTest {
                 .isEqualTo("(11) 95555-4444");
     }
 
+    @Test
+    void productsHaveDeliveryTermAndOrdersGetTheExpectedDeliveryDate() throws Exception {
+        Rep rep = representative("Tina Vendas");
+        Salon salon = salon(rep.code());
+        long sameDay = call(rep.token(), post("/api/representative/shop/products"), Map.of("name", "Esmalte", "costCents", 500,
+                "suggestedCents", 900, "active", true, "deliveryDays", 0), status().isCreated()).get("id").asLong();
+        long week = call(rep.token(), post("/api/representative/shop/products"), Map.of("name", "Cadeira", "costCents", 50000,
+                "suggestedCents", 70000, "active", true, "deliveryDays", 7), status().isCreated()).get("id").asLong();
+        call(rep.token(), post("/api/representative/shop/products"), Map.of("name", "X", "costCents", 1, "suggestedCents", 2,
+                "deliveryDays", 120), status().isUnprocessableEntity());
+        assertThat(call(salon.token(), get("/api/shop/catalog"), null, status().isOk()).toString()).contains("\"deliveryDays\":7");
+
+        // só produto "no dia": entrega hoje; com o de 7 dias junto, vale o maior prazo
+        JsonNode today = call(salon.token(), post("/api/shop/orders"), order(sameDay, 2, "Centro"), status().isCreated()).get(0);
+        assertThat(today.get("deliveryDate").asText()).isEqualTo(LocalDate.now().toString());
+        JsonNode mixed = call(salon.token(), post("/api/shop/orders"), Map.of("items", List.of(Map.of("productId", sameDay, "quantity", 1),
+                Map.of("productId", week, "quantity", 1)), "contactName", "Dona", "neighborhood", "Centro"), status().isCreated()).get(0);
+        assertThat(mixed.get("deliveryDate").asText()).isEqualTo(LocalDate.now().plusDays(7).toString());
+
+        // o representante muda a previsão (amanhã) ou deixa a combinar
+        String path = "/api/representative/shop/orders/" + mixed.get("id").asLong() + "/delivery-date";
+        assertThat(call(rep.token(), put(path), Map.of("days", 1), status().isOk()).get("deliveryDate").asText())
+                .isEqualTo(LocalDate.now().plusDays(1).toString());
+        assertThat(call(rep.token(), put(path), Map.of(), status().isOk()).get("deliveryDate").isNull()).isTrue();
+    }
+
     private Map<String, Object> order(long productId, int qty, String neighborhood) {
         return Map.of("items", List.of(Map.of("productId", productId, "quantity", qty)), "contactName", "Dona Rita", "neighborhood", neighborhood);
     }

@@ -262,6 +262,12 @@ class _OrderCard extends StatelessWidget {
                 Text('Pedido #${o.id}', style: text.titleMedium),
                 Text('Vendedor: ${o.vendorName}', style: text.bodyMedium?.copyWith(color: Brand.rose, fontWeight: FontWeight.w700)),
                 Text(DateFormat("dd/MM/yyyy 'às' HH:mm", 'pt_BR').format(o.createdAt), style: text.bodySmall?.copyWith(color: Brand.muted)),
+                if (deliveryText(o.deliveryDate, o.status) != null)
+                  Text(
+                    deliveryText(o.deliveryDate, o.status)!.$1,
+                    style: text.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w800, color: deliveryText(o.deliveryDate, o.status)!.$2 ? const Color(0xFFD97706) : null),
+                  ),
                 if (o.status != 'CANCELED' && dueText(o.dueDate, o.balanceCents) != null)
                   Text(
                     dueText(o.dueDate, o.balanceCents)!.$1,

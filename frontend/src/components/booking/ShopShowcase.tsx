@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { ErrorMessage, Field } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatCents } from "@/lib/format";
+import { deliveryTerm, formatCents } from "@/lib/format";
 import type { PublicShopProduct } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
@@ -56,6 +56,7 @@ export function ShopShowcase({ base }: { base: string }) {
               <p className="truncate text-sm font-bold">{p.name}</p>
               <p className="font-extrabold text-brand-rose">{formatCents(p.priceCents)}</p>
               <p className="truncate text-xs text-brand-muted">Entrega: {p.vendorName}</p>
+              {deliveryTerm(p.deliveryDays) && <p className="truncate text-xs font-semibold text-sky-800">{deliveryTerm(p.deliveryDays)}</p>}
               <div className="mt-2 flex items-center gap-1">
                 <button aria-label="Menos" className="h-8 w-8 rounded-lg bg-zinc-100 font-bold" onClick={() => setQty(p.id, (cart[p.id] ?? 0) - 1)}>
                   −

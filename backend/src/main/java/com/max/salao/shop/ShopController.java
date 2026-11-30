@@ -128,6 +128,11 @@ public class ShopController {
         return shop.setDueDate(rep(jwt), id, req.days(), req.date());
     }
 
+    @PutMapping("/api/representative/shop/orders/{id}/delivery-date")
+    public ShopService.OrderView deliveryDate(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id, @RequestBody DueRequest req) {
+        return shop.setDeliveryDate(rep(jwt), id, req.days(), req.date());
+    }
+
     public record DeliveryRequest(String delivery) {
     }
 

@@ -36,14 +36,16 @@ public class ShopService {
     static final int NEW_DAYS = 30;
 
     public record ProductRequest(String name, String description, String kind, String category, int costCents,
-                                 int suggestedCents, Integer promoCents, LocalDate promoUntil, boolean active) {
+                                 int suggestedCents, Integer promoCents, LocalDate promoUntil, boolean active,
+                                 /* prazo de entrega em dias: 0 = entrega no dia; nulo = a combinar */ Integer deliveryDays) {
     }
 
     /** Produto como o representante vê (todos os campos) e como o salão vê (sem o que é só do representante). */
     public record ProductView(Long id, String name, String description, String kind, String category, int costCents,
                               int suggestedCents, Integer promoCents, LocalDate promoUntil, int priceCents,
                               int gainCents, boolean onPromo, boolean isNew, List<String> tags, String imageUrl,
-                              String thumbUrl, boolean active, boolean hidden, boolean showcase, Long vendorId) {
+                              String thumbUrl, boolean active, boolean hidden, boolean showcase, Long vendorId,
+                              Integer deliveryDays) {
     }
 
     /** Vendedor (representante) que o salão pode comprar: o titular e quem o salão aceitou convidar. */
@@ -79,7 +81,9 @@ public class ShopService {
                                quando o salão entrega e cobra a cliente */
                             long dueCents,
                             /* prazo de pagamento definido pelo representante (nulo = sem prazo) */
-                            LocalDate dueDate) {
+                            LocalDate dueDate,
+                            /* entrega prevista (dos prazos dos produtos ou do representante; nulo = a combinar) */
+                            LocalDate deliveryDate) {
     }
 
     public record Delivery(String neighborhood, String city, int orders, long totalCents) {
@@ -91,7 +95,8 @@ public class ShopService {
 
     /** Produto na vitrine pública do salão: o preço é o sugerido (o que a cliente paga). */
     public record PublicShopProduct(Long id, String name, String description, String category, int priceCents,
-                                    List<String> tags, String imageUrl, String thumbUrl, Long vendorId, String vendorName) {
+                                    List<String> tags, String imageUrl, String thumbUrl, Long vendorId, String vendorName,
+                                    Integer deliveryDays) {
     }
 
     public record CustomerOrderRequest(List<ItemRequest> items, String name, String phone, String address,
@@ -150,11 +155,15 @@ public class ShopService {
                 "select distinct category from shop_product where representative_id = ? and category is not null", String.class, repId));
         Integer promo = r.promoCents();
         LocalDate promoUntil = promo == null ? null : r.promoUntil();
+        Integer deliveryDays = r.deliveryDays();
+        if (deliveryDays != null && (deliveryDays < 0 || deliveryDays > 90)) {
+            throw new BusinessException("Prazo de entrega entre 0 (no dia) e 90 dias");
+        }
         if (id == null) {
             GeneratedKeyHolder keys = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 var ps = con.prepareStatement("insert into shop_product (representative_id, name, description, kind, category, "
-                        + "cost_cents, suggested_cents, promo_cents, promo_until, active) values (?,?,?,?,?,?,?,?,?,?)",
+                        + "cost_cents, suggested_cents, promo_cents, promo_until, active, delivery_days) values (?,?,?,?,?,?,?,?,?,?,?)",
                         Statement.RETURN_GENERATED_KEYS);
                 ps.setLong(1, repId);
                 ps.setString(2, name);
@@ -166,14 +175,15 @@ public class ShopService {
                 ps.setObject(8, promo);
                 ps.setObject(9, promoUntil == null ? null : Date.valueOf(promoUntil));
                 ps.setBoolean(10, r.active());
+                ps.setObject(11, deliveryDays);
                 return ps;
             }, keys);
             id = ((Number) keys.getKeys().get("id")).longValue();
         } else {
             int n = jdbc.update("update shop_product set name=?, description=?, kind=?, category=?, cost_cents=?, suggested_cents=?, "
-                            + "promo_cents=?, promo_until=?, active=? where id=? and representative_id=?",
+                            + "promo_cents=?, promo_until=?, active=?, delivery_days=? where id=? and representative_id=?",
                     name, blank(r.description()), kind, category, r.costCents(), r.suggestedCents(), promo,
-                    promoUntil == null ? null : Date.valueOf(promoUntil), r.active(), id, repId);
+                    promoUntil == null ? null : Date.valueOf(promoUntil), r.active(), deliveryDays, id, repId);
             if (n == 0) {
                 throw new NotFoundException("Produto não encontrado");
             }
@@ -291,6 +301,21 @@ public class ShopService {
         }
         LocalDate due = date != null ? date : days != null ? o.createdAt().toLocalDate().plusDays(days) : null;
         jdbc.update("update shop_order set due_date = ?, updated_at = ? where id = ?", due, now(), orderId);
+        return ownOrder(repId, orderId);
+    }
+
+    /** Entrega prevista do pedido: em dias a partir de hoje (0 = hoje) ou uma data; os dois nulos = a combinar. */
+    @Transactional
+    public OrderView setDeliveryDate(long repId, long orderId, Integer days, LocalDate date) {
+        OrderView o = ownOrder(repId, orderId);
+        if ("DELIVERED".equals(o.status()) || "CANCELED".equals(o.status())) {
+            throw new BusinessException("O pedido já foi " + label(o.status()));
+        }
+        if (days != null && (days < 0 || days > 90)) {
+            throw new BusinessException("Prazo de entrega entre 0 (hoje) e 90 dias");
+        }
+        LocalDate when = date != null ? date : days != null ? LocalDate.now(clock).plusDays(days) : null;
+        jdbc.update("update shop_order set delivery_date = ?, updated_at = ? where id = ?", when == null ? null : Date.valueOf(when), now(), orderId);
         return ownOrder(repId, orderId);
     }
 
@@ -751,7 +776,8 @@ public class ShopService {
                     + "order by p.created_at desc, p.id desc", (rs, i) -> {
                 ProductView p = product(rs, false);
                 return new PublicShopProduct(p.id(), p.name(), p.description(), p.category(), p.suggestedCents(),
-                        p.tags().stream().filter(t -> !t.equals("PROMOCAO")).toList(), p.imageUrl(), p.thumbUrl(), rep, vendor);
+                        p.tags().stream().filter(t -> !t.equals("PROMOCAO")).toList(), p.imageUrl(), p.thumbUrl(), rep, vendor,
+                        p.deliveryDays());
             }, salonId, rep, salonId));
         }
         return out;
@@ -890,6 +916,12 @@ public class ShopService {
             jdbc.update("insert into shop_order_item (order_id, product_id, name, quantity, unit_cents, suggested_cents) values (?,?,?,?,?,?)",
                     orderId, it.productId(), it.name(), it.quantity(), it.unitCents(), it.suggestedCents());
         }
+        // entrega prevista: o maior prazo entre os produtos do pedido (0 = no dia); sem prazo nos produtos, a combinar
+        Integer days = jdbc.queryForObject("select max(p.delivery_days) from shop_order_item i join shop_product p on p.id = i.product_id "
+                + "where i.order_id = ?", Integer.class, orderId);
+        if (days != null) {
+            jdbc.update("update shop_order set delivery_date = ? where id = ?", Date.valueOf(LocalDate.now(clock).plusDays(days)), orderId);
+        }
         return orderId;
     }
 
@@ -1002,7 +1034,8 @@ public class ShopService {
                     (String) r.get("phone"), (String) r.get("address"), (String) r.get("neighborhood"), (String) r.get("city"),
                     (String) r.get("note"), its, ps, ((Number) r.get("representative_id")).longValue(), firstName((String) r.get("vendor_name")),
                     delivery, (String) r.get("commission_method"), due,
-                    r.get("due_date") == null ? null : ((java.sql.Date) r.get("due_date")).toLocalDate()));
+                    r.get("due_date") == null ? null : ((java.sql.Date) r.get("due_date")).toLocalDate(),
+                    r.get("delivery_date") == null ? null : ((java.sql.Date) r.get("delivery_date")).toLocalDate()));
         }
         return out;
     }
@@ -1030,7 +1063,7 @@ public class ShopService {
         return new ProductView(rs.getLong("id"), rs.getString("name"), rs.getString("description"), kind, rs.getString("category"),
                 cost, suggested, promo, until == null ? null : until.toLocalDate(), price, suggested - price, onPromo, isNew, tags,
                 rs.getString("image_url"), rs.getString("thumb_url"), rs.getBoolean("active"), withHidden && rs.getBoolean("hidden"),
-                withHidden && rs.getBoolean("showcase"), rs.getLong("representative_id"));
+                withHidden && rs.getBoolean("showcase"), rs.getLong("representative_id"), (Integer) rs.getObject("delivery_days"));
     }
 
     private LocalDateTime now() {
