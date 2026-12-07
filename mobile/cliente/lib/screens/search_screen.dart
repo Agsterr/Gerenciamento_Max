@@ -7,6 +7,7 @@ import '../booking_store.dart';
 import '../promo_alerts.dart';
 import '../alert_log.dart';
 import 'about_screen.dart';
+import 'tour_screen.dart';
 import 'alerts_screen.dart';
 import 'find_bookings_sheet.dart';
 import 'salon_screen.dart';
@@ -138,6 +139,15 @@ class _SearchScreenState extends State<SearchScreen> {
                   FocusManager.instance.primaryFocus?.unfocus();
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => AlertsScreen(store: widget.store, api: widget.api)));
                   _loadUnreadAlerts();
+                },
+              ),
+              IconButton(
+                tooltip: 'Como usar o app',
+                color: Colors.white,
+                icon: const Icon(Icons.help_outline_rounded),
+                onPressed: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  TourScreen.open(context, widget.store);
                 },
               ),
               IconButton(

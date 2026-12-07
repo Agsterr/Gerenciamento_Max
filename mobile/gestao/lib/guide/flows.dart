@@ -16,10 +16,10 @@ num _n(Map<String, String> v, String k) => parseGuideNumber(v[k] ?? '') ?? 0;
 
 /// Cadastrar um serviço: nome → preço → duração → salva.
 List<GuideStep> serviceSteps(Session s, {bool intro = true}) {
-  const sec = 'Seu primeiro serviço';
+  final sec = intro ? 'Seu primeiro serviço' : 'Novo serviço';
   return [
     if (intro)
-      const GuideInfo(sec,
+      GuideInfo(sec,
           icon: Icons.content_cut_rounded,
           title: 'Vamos cadastrar um serviço',
           text: 'Serviço é o que suas clientes agendam: corte, escova, unha... Com ele cadastrado, já dá para marcar horários.',
@@ -67,7 +67,7 @@ List<GuideStep> professionalSteps(Session s, {bool intro = true, bool startWithM
       const GuideInfo(sec,
           icon: Icons.badge_rounded,
           title: 'Quem atende no salão?',
-          text: 'A agenda é separada por profissional. Se você trabalha sozinha, cadastre só você. '
+          text: 'A agenda é separada por profissional. Se só você atende, cadastre só você. '
               'Se tem equipe, comece por você e ponha as outras depois.',
           button: 'Continuar'),
     GuideAsk(sec,

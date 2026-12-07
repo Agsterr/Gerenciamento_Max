@@ -7,6 +7,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { PlanBanner } from "@/components/PlanBanner";
 import { InstallAppLink } from "@/components/InstallApp";
 import { UserMenu } from "@/components/AppBar";
+import { GuideButton } from "@/components/guide/Help";
 import { useAuth } from "@/lib/auth";
 import type { SalonInvite, ShopCatalog } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -61,6 +62,7 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
             <span className="text-brand">Salão Max</span>
           </Link>
           <div className="flex items-center gap-2 md:mt-3">
+            <GuideButton user={user} />
             <NotificationBell />
             <UserMenu
               name={user.name}

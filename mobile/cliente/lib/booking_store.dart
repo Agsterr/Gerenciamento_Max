@@ -49,6 +49,7 @@ class BookingStore extends ChangeNotifier {
   static const _pushTokenKey = 'push.token';
   static const _pushRegisteredKey = 'push.registeredAt';
   static const _promoAllOffKey = 'promotions.allOff';
+  static const _tourSeenKey = 'tour.seen';
 
   final SharedPreferences _prefs;
 
@@ -151,6 +152,14 @@ class BookingStore extends ChangeNotifier {
 
   Future<void> markPromotionsSeen(Iterable<String> keys) =>
       _prefs.setStringList(_seenPromosKey, {...seenPromotions, ...keys}.toList());
+
+  /// Já viu (ou pulou) o tour de boas-vindas.
+  bool get tourSeen => _prefs.getBool(_tourSeenKey) ?? false;
+
+  Future<void> markTourSeen() => _prefs.setBool(_tourSeenKey, true);
+
+  /// Tour sozinho só para quem está começando: nunca viu e não tem nenhum horário nem salão salvo.
+  bool get shouldShowTour => !tourSeen && bookings.isEmpty && salons.isEmpty;
 
   /// Já pedimos permissão de notificação (para não insistir).
   bool get askedNotifications => _prefs.getBool(_askedNotificationsKey) ?? false;

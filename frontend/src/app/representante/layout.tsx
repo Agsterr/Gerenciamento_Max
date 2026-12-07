@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { AppBar, UserMenu } from "@/components/AppBar";
+import { GuideButton } from "@/components/guide/Help";
 import { useAuth } from "@/lib/auth";
 
 const NAV = [
@@ -41,19 +42,22 @@ export default function RepresentativeLayout({ children }: { children: React.Rea
         homeHref="/representante"
         items={items}
         account={
-          <UserMenu
-            name={user.name}
-            email={user.email}
-            subtitle="Representante"
-            links={[
-              { label: "Meus ganhos e Pix", href: "/representante/ganhos", icon: "wallet" },
-              { label: "Tutorial do app", href: "/aprenda", icon: "sparkles" },
-            ]}
-            onSignOut={() => {
-              signOut();
-              router.push("/login");
-            }}
-          />
+          <div className="flex items-center gap-1">
+            <GuideButton user={user} />
+            <UserMenu
+              name={user.name}
+              email={user.email}
+              subtitle="Representante"
+              links={[
+                { label: "Meus ganhos e Pix", href: "/representante/ganhos", icon: "wallet" },
+                { label: "Tutorial do app", href: "/aprenda", icon: "sparkles" },
+              ]}
+              onSignOut={() => {
+                signOut();
+                router.push("/login");
+              }}
+            />
+          </div>
         }
       />
       <main className="mx-auto w-full max-w-5xl space-y-5 p-4 md:p-8">{children}</main>

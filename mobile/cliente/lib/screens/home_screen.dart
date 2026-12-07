@@ -4,6 +4,7 @@ import 'package:salao_core/salao_core.dart';
 import '../booking_store.dart';
 import 'my_bookings_screen.dart';
 import 'search_screen.dart';
+import 'tour_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.store, required this.api});
@@ -17,6 +18,15 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // primeira vez de quem está começando: mostra como usar
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) TourScreen.maybeShow(context, widget.store);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
