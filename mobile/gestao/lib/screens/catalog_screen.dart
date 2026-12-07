@@ -6,6 +6,7 @@ import '../widgets/fit_tab.dart';
 import '../widgets/form_sheet.dart';
 import '../widgets/service_photos.dart';
 import '../widgets/api_refresh.dart';
+import '../guide/help.dart';
 
 /// Serviços, profissionais e produtos/estoque.
 class CatalogScreen extends StatelessWidget {
@@ -24,7 +25,10 @@ class CatalogScreen extends StatelessWidget {
             gradient: Brand.nightGradient,
             bottomPadding: 16,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Cadastros', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.white)),
+              Row(children: [
+                Expanded(child: Text('Cadastros', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.white))),
+                HelpButton(session: session, topic: HelpTopic.catalog),
+              ]),
               const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(4),

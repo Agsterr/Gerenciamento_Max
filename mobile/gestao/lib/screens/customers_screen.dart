@@ -5,6 +5,7 @@ import '../session.dart';
 import '../widgets/contact_picker_button.dart';
 import '../widgets/form_sheet.dart';
 import '../widgets/api_refresh.dart';
+import '../guide/help.dart';
 
 class CustomersScreen extends StatefulWidget {
   const CustomersScreen({super.key, required this.session});
@@ -86,7 +87,10 @@ class _CustomersScreenState extends State<CustomersScreen> with ApiRefresh {
             GradientHeader(
               gradient: Brand.nightGradient,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Clientes', style: text.headlineSmall?.copyWith(color: Colors.white)),
+                Row(children: [
+                  Expanded(child: Text('Clientes', style: text.headlineSmall?.copyWith(color: Colors.white))),
+                  HelpButton(session: widget.session, topic: HelpTopic.customers),
+                ]),
                 Text(!_list.loaded ? ' ' : '${_list.total} cliente(s)${_list.query.isEmpty ? '' : ' encontrados'}',
                     style: text.bodyMedium?.copyWith(color: Colors.white70)),
                 const SizedBox(height: 16),

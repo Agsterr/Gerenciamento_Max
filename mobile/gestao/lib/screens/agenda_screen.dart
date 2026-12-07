@@ -16,6 +16,7 @@ import 'pending_screen.dart';
 import 'subscribe_screen.dart';
 import 'web_plan_screen.dart';
 import '../widgets/api_refresh.dart';
+import '../guide/help.dart';
 
 class AgendaScreen extends StatefulWidget {
   const AgendaScreen({super.key, required this.session});
@@ -287,6 +288,8 @@ class _AgendaScreenState extends State<AgendaScreen> with ApiRefresh {
                   _HeaderButton(icon: Icons.search_rounded, tooltip: 'Buscar agendamentos', onTap: _search),
                   const SizedBox(width: 6),
                   _HeaderButton(icon: Icons.calendar_month_rounded, tooltip: 'Escolher data', onTap: _pickDay),
+                  const SizedBox(width: 6),
+                  HelpButton(session: widget.session, topic: HelpTopic.agenda),
                 ]),
                 const SizedBox(height: 10),
                 // a data ocupa a linha toda (legível mesmo com fonte grande); as setas trocam a semana

@@ -114,6 +114,12 @@ class ApiClient {
 
   Future<dynamic> delete(String path, {bool queue = false}) => _write('DELETE', path, null, queue);
 
+  /// Algo foi gravado por fora da tela aberta (ex.: passo a passo guiado): as telas buscam de novo.
+  void changed() {
+    cache?.markStale();
+    _refreshed.add('*');
+  }
+
   Future<dynamic> _cachedGet(ApiCache c, String path) async {
     final cached = await c.read(path);
     if (cached != null && DateTime.now().difference(cached.at) < c.freshFor) return cached.data;

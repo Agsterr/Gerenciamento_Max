@@ -14,6 +14,7 @@ import 'promotions_screen.dart';
 import 'reminders_screen.dart';
 import 'subscribe_screen.dart';
 import 'web_plan_screen.dart';
+import '../guide/help.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.session});
@@ -165,6 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       textColor: Colors.white),
                 ]),
               ),
+              HelpButton(session: _session, topic: HelpTopic.settings),
             ]),
           ),
           Padding(

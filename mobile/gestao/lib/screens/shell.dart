@@ -15,6 +15,8 @@ import 'customers_screen.dart';
 import 'dashboard_screen.dart';
 import 'finance_screen.dart';
 import 'settings_screen.dart';
+import '../guide/flows.dart';
+import '../guide/help.dart';
 
 class Shell extends StatefulWidget {
   const Shell({super.key, required this.session});
@@ -45,6 +47,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     syncStaffReminders(widget.session.api);
     // avisos na hora pelo servidor (Firebase), quando o build tem a configuração
     Push.start(widget.session);
+    // salão novo (sem nenhum cadastro): abre o passo a passo dos primeiros passos uma vez
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeStartFirstSteps(context, widget.session);
+    });
   }
 
   @override
@@ -165,6 +171,8 @@ class _PanelScreenState extends State<PanelScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text('Painel', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.white))),
+                HelpButton(session: session, topic: HelpTopic.panel),
+                const SizedBox(width: 6),
                 if (_generating)
                   const Padding(
                     padding: EdgeInsets.all(12),
