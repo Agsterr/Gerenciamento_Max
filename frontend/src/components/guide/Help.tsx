@@ -8,7 +8,19 @@ import { Modal } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { RepDashboard, User } from "@/lib/types";
 import { GuidedFlow, type GuideStep } from "./GuidedFlow";
-import { customerSteps, inviteSteps, productSteps, professionalSteps, repFirstSteps, repProductSteps, salonFirstSteps, serviceSteps } from "./flows";
+import {
+  customerSteps,
+  inviteSteps,
+  productSteps,
+  professionalSteps,
+  repContactSteps,
+  repDeliverySteps,
+  repFirstSteps,
+  repInviteSteps,
+  repProductSteps,
+  salonFirstSteps,
+  serviceSteps,
+} from "./flows";
 
 type Action = { label: string; icon: string; steps: () => GuideStep[] };
 type Help = { title: string; intro: string; tips: string[]; actions?: Action[] };
@@ -76,23 +88,30 @@ function salonHelp(path: string, user: User): Help {
 }
 
 /** Ajuda de cada aba da área do representante. */
-function repHelp(path: string): Help {
+function repHelp(path: string, rep?: RepDashboard): Help {
   const product: Action = { label: "Cadastrar um produto na loja", icon: "store", steps: () => repProductSteps(false) };
+  const extra = (a: Action | null) => (a ? [a] : []);
+  const invite = rep ? { label: "Convidar um salão pelo WhatsApp", icon: "share", steps: () => repInviteSteps(rep) } : null;
+  const contact = rep ? { label: "Atualizar meu WhatsApp e Pix", icon: "wallet", steps: () => repContactSteps(rep) } : null;
+  const delivery: Action = { label: "Escolher como eu entrego", icon: "pin", steps: () => repDeliverySteps() };
   const pages: [string, Help][] = [
     ["/representante/divulgar", {
       title: "Como divulgar",
       intro: "Tudo pronto para mandar aos salões.",
       tips: ["Copie seu link ou mande direto no WhatsApp", "Use as mensagens prontas", "Quem se cadastrar pelo seu link fica ligado a você"],
+      actions: extra(invite),
     }],
     ["/representante/saloes", {
       title: "Como usar Salões",
       intro: "Os salões que se cadastraram pelo seu link.",
       tips: ["Em teste: ainda nos dias grátis", "Pagando: você recebe a comissão todo mês", "Chame no WhatsApp quem está perto de acabar o teste"],
+      actions: extra(invite),
     }],
     ["/representante/ganhos", {
       title: "Como usar Ganhos",
       intro: "Suas comissões e para onde vai o dinheiro.",
       tips: ["Cadastre a chave Pix para receber", "A comissão fica em espera alguns dias antes de liberar", "Seu WhatsApp aparece para os salões nos acertos"],
+      actions: extra(contact),
     }],
     ["/representante/loja", {
       title: "Como usar a Loja",
@@ -103,13 +122,13 @@ function repHelp(path: string): Help {
         "Acertos: quanto cada salão te deve e o que você deve a ele",
         "Relatório: vendas do mês e os mais vendidos",
       ],
-      actions: [product],
+      actions: [product, delivery],
     }],
     ["/representante", {
       title: "Como usar o Início",
       intro: "O resumo do que você ganha.",
       tips: ["Quanto você recebe por mês e quantos salões pagam", "Quantas pessoas abriram o seu link", "Simulador: quanto dá com mais salões"],
-      actions: [product],
+      actions: [...extra(invite), product, ...extra(contact)],
     }],
   ];
   const found = pages.find(([p]) => (p === "/representante" ? path === p : path.startsWith(p)));
@@ -185,7 +204,7 @@ export function GuideButton({ user, className = "" }: { user: User; className?: 
     };
   }, [user, owner, isRep]);
 
-  const help = isRep ? repHelp(path) : salonHelp(path, user);
+  const help = isRep ? repHelp(path, rep) : salonHelp(path, user);
   const actions = owner || isRep ? help.actions ?? [] : [];
   const firstSteps = owner ? () => salonFirstSteps(user) : isRep && rep ? () => repFirstSteps(rep) : null;
 

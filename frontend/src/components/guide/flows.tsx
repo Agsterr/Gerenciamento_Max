@@ -388,6 +388,132 @@ export function repProductSteps(intro = true, optional = false): GuideStep[] {
   ];
 }
 
+/** Como o representante entrega os pedidos das clientes dos salões (o salão escolhe dentro disso). */
+export function repDeliverySteps(current?: string): GuideStep[] {
+  const section = "Entrega dos pedidos";
+  return [
+    {
+      kind: "choose",
+      section,
+      key: "rep.delivery",
+      question: () => "Quando a cliente de um salão compra, como você entrega?",
+      help: "O salão escolhe só entre as opções que você liberar. Dá para mudar quando quiser.",
+      initial: current ? () => current : undefined,
+      options: [
+        { value: "BOTH", label: "Os dois jeitos", text: "Cada salão escolhe: receber e repassar à cliente, ou você entregar direto.", icon: "shuffle" },
+        { value: "SALON", label: "Só pelo salão", text: "Você entrega no salão; a cabeleireira passa à cliente, cobra e te repassa a sua parte.", icon: "scissors" },
+        { value: "DIRECT", label: "Só eu entrego à cliente", text: "Você leva na casa da cliente e recebe dela; depois acerta a comissão com o salão.", icon: "pin" },
+      ],
+    },
+    {
+      kind: "save",
+      section,
+      save: (v) => api.put("/api/representative/shop/settings", { deliveryOptions: v["rep.delivery"] }),
+      done: () => "Entrega combinada!",
+      doneText: "Para mudar: aba Loja › Produtos, no quadro \"como você entrega\"."
+    },
+  ];
+}
+
+/** Convidar um salão: nome e WhatsApp do salão → mensagem pronta com o link → abre o WhatsApp. */
+export function repInviteSteps(rep: { link: string; name: string }): GuideStep[] {
+  const section = "Convidar um salão";
+  const message = (v: Values) =>
+    `Oi${v["inv.who"] ? `, ${first(v["inv.who"])}` : ""}! Aqui é ${first(rep.name)}. Conhece o Salão Max? É um app para o salão: agenda, clientes agendando sozinhas pelo link, lembrete no WhatsApp e financeiro. Dá para testar grátis: ${rep.link}`;
+  return [
+    {
+      kind: "ask",
+      section,
+      key: "inv.who",
+      question: () => "Com quem você vai falar?",
+      help: "O nome da dona ou do salão. Vai no começo da mensagem.",
+      placeholder: "Ex.: Patrícia",
+      optional: true,
+    },
+    {
+      kind: "ask",
+      section,
+      key: "inv.phone",
+      type: "phone",
+      question: (v) => `Qual o WhatsApp ${v["inv.who"] ? `de ${first(v["inv.who"])}` : "do salão"}?`,
+      help: "Com DDD. Se deixar em branco, você escolhe o contato no WhatsApp.",
+      placeholder: "11 98765-4321",
+      optional: true,
+    },
+    {
+      kind: "custom",
+      section,
+      render: (v, next) => {
+        const digits = (v["inv.phone"] ?? "").replace(/\D/g, "");
+        const to = digits ? (digits.length <= 11 ? `55${digits}` : digits) : "";
+        return (
+          <>
+            <h2 className="text-2xl font-extrabold text-brand-ink">Sua mensagem está pronta</h2>
+            <p className="mt-2 text-zinc-700">Confira e mande. O link é o seu: quem se cadastrar por ele fica ligado a você.</p>
+            <p className="mt-4 whitespace-pre-line rounded-2xl bg-white p-4 text-sm text-zinc-800 shadow-sm ring-1 ring-[#F1E3EB] [overflow-wrap:anywhere]">
+              {message(v)}
+            </p>
+            <a
+              href={`https://wa.me/${to}?text=${encodeURIComponent(message(v))}`}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setTimeout(next, 300)}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3.5 font-extrabold text-white"
+            >
+              Abrir o WhatsApp
+            </a>
+          </>
+        );
+      },
+    },
+    {
+      kind: "info",
+      section,
+      icon: "check",
+      title: "Mandou? Agora é acompanhar",
+      text: "Quando o salão se cadastrar pelo seu link, ele aparece na aba Salões. Você recebe a comissão todo mês enquanto ele pagar.",
+      tips: ["Chame de novo perto do fim do teste grátis", "Mostre o app funcionando no seu celular", "Na aba Divulgar tem imagens prontas para o status"],
+      button: "Concluir",
+    },
+  ];
+}
+
+/** Atualizar WhatsApp e Pix (já vêm preenchidos com o que está salvo). */
+export function repContactSteps(rep: { phone: string | null; pixKey: string | null }): GuideStep[] {
+  const section = "Seus dados";
+  return [
+    {
+      kind: "ask",
+      section,
+      key: "rep.phone",
+      type: "phone",
+      question: () => "Qual o seu WhatsApp?",
+      help: "Os salões usam para falar com você sobre pedidos e acertos.",
+      placeholder: "11 98765-4321",
+      initial: () => rep.phone ?? "",
+    },
+    {
+      kind: "ask",
+      section,
+      key: "rep.pix",
+      question: () => "Qual a sua chave Pix?",
+      help: "É para onde vão as suas comissões.",
+      placeholder: "Ex.: seu CPF",
+      optional: true,
+      initial: () => rep.pixKey ?? "",
+    },
+    {
+      kind: "save",
+      section,
+      save: async (v) => {
+        await api.put("/api/representative/phone", { phone: v["rep.phone"] });
+        if (v["rep.pix"]) await api.put("/api/representative/pix", { pixKey: v["rep.pix"] });
+      },
+      done: () => "Dados salvos!",
+    },
+  ];
+}
+
 export function repFirstSteps(rep: { name: string; link: string }): GuideStep[] {
   return [
     {
@@ -453,6 +579,7 @@ export function repFirstSteps(rep: { name: string; link: string }): GuideStep[] 
       ),
     },
     ...repProductSteps(true, true),
+    ...repDeliverySteps().map((st) => ({ ...st, section: "Sua loja" }) as GuideStep),
     {
       kind: "info",
       section: "Tudo pronto",

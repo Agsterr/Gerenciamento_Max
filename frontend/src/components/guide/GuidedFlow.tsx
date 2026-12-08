@@ -24,6 +24,16 @@ export type GuideStep =
       initial?: (v: Values) => string;
       suffix?: string;
     }
+  | {
+      /** Escolher uma opção entre cartões: clicar já grava a escolha e segue. */
+      kind: "choose";
+      section: string;
+      key: string;
+      question: (v: Values) => string;
+      help?: string;
+      options: { value: string; label: string; text?: string; icon?: string }[];
+      initial?: (v: Values) => string;
+    }
   | { kind: "save"; section: string; save: (v: Values) => Promise<unknown>; done: (v: Values) => string; doneText?: string }
   | { kind: "custom"; section: string; render: (v: Values, next: () => void) => React.ReactNode };
 
@@ -241,6 +251,40 @@ export function GuidedFlow({ title, steps, onClose }: { title: string; steps: Gu
           )}
         </div>
       </>
+    );
+  } else if (step.kind === "choose") {
+    const current = values[step.key] ?? step.initial?.(values);
+    body = (
+      <>
+        <h2 className="text-2xl font-extrabold text-brand-ink [overflow-wrap:anywhere]">{step.question(values)}</h2>
+        {step.help && <p className="mt-2 text-zinc-600">{step.help}</p>}
+        <div className="mt-5 space-y-2.5">
+          {step.options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => {
+                setValues((v) => ({ ...v, [step.key]: o.value }));
+                next();
+              }}
+              className={`flex w-full items-start gap-3 rounded-2xl border-2 bg-white px-4 py-3 text-left hover:border-brand-rose ${
+                current === o.value ? "border-brand-rose" : "border-[#F1E3EB]"
+              }`}
+            >
+              {o.icon && <Icon name={o.icon} className="mt-0.5 h-5 w-5 shrink-0 text-brand-rose" />}
+              <span className="min-w-0">
+                <span className="block font-extrabold text-brand-ink">{o.label}</span>
+                {o.text && <span className="mt-0.5 block text-sm text-zinc-600">{o.text}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </>
+    );
+    footer = history.length > 0 && (
+      <button type="button" className={link} onClick={back}>
+        ← Voltar
+      </button>
     );
   } else if (step.kind === "save") {
     if (!save || save.state === "busy") {
