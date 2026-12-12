@@ -108,7 +108,7 @@ Em cada pedido de cliente (vitrine do salão), o representante escolhe como entr
 
 ## Versão da loja: teste grátis com cartão (Google Play)
 - Salão novo (criado a partir de `app.billing.card-required-from`, padrão 2026-12-13) só entra no app da loja depois de assinar
-  na Play. A oferta da assinatura no Play Console precisa ter uma fase **teste grátis de 14 dias**; o app escolhe sozinho a
+  na Play. A oferta da assinatura no Play Console precisa ter uma fase **teste grátis de 15 dias**; o app escolhe sozinho a
   oferta com teste. Sem essa oferta, o app deixa continuar sem cartão.
-- A Play pede o cartão na hora e só cobra a 1ª mensalidade no fim dos 14 dias, se a pessoa não cancelar.
+- A Play pede o cartão na hora e só cobra a 1ª mensalidade no fim dos 15 dias, se a pessoa não cancelar.
 - Durante o teste o servidor libera o plano até o fim dele e **não** registra pagamento/comissão (`PlaySubscription.trial`).

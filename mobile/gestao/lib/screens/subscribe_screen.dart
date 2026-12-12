@@ -230,7 +230,7 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
             const SizedBox(height: 20),
             FilledButton(onPressed: _finish, child: Text(widget.required ? 'Começar a usar' : 'Voltar')),
           ] else ...[
-            Text(trial ? '14 dias grátis' : 'Plano completo', style: text.headlineSmall),
+            Text(trial ? '${trialDays(_product!)} dias grátis' : 'Plano completo', style: text.headlineSmall),
             const SizedBox(height: 4),
             Text(
               price == null ? 'Mensal' : (trial ? 'Depois $price por mês' : '$price por mês'),
@@ -239,7 +239,7 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
             if (trial) ...[
               const SizedBox(height: 8),
               const Text(
-                'Você coloca o cartão agora na Google Play, mas nada é cobrado nos 14 dias. '
+                'Você coloca o cartão agora na Google Play, mas nada é cobrado durante o teste. '
                 'Se não cancelar até o fim do teste, a 1ª mensalidade é cobrada.',
               ),
             ],
@@ -254,7 +254,7 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
               const Center(child: CircularProgressIndicator())
             else
               GradientButton(
-                label: _busy ? 'Aguarde...' : (trial ? 'Começar 14 dias grátis' : 'Assinar'),
+                label: _busy ? 'Aguarde...' : (trial ? 'Começar teste grátis' : 'Assinar'),
                 icon: Icons.workspace_premium_outlined,
                 onPressed: _busy || _product == null ? null : _buy,
               ),
@@ -341,4 +341,14 @@ Future<SubscriptionElsewhere?> showSubscriptionElsewhereDialog(BuildContext cont
       ),
     ),
   );
+}
+
+/// Dias do teste grátis da oferta (fase "P15D" ou "P2W"); 0 se não der para ler.
+int trialDays(ProductDetails p) {
+  if (!hasFreeTrial(p)) return 0;
+  final g = p as GooglePlayProductDetails;
+  final period = g.productDetails.subscriptionOfferDetails![g.subscriptionIndex!].pricingPhases.first.billingPeriod;
+  final m = RegExp(r'^P(?:(\d+)W)?(?:(\d+)D)?$').firstMatch(period);
+  if (m == null) return 0;
+  return (int.tryParse(m.group(1) ?? '') ?? 0) * 7 + (int.tryParse(m.group(2) ?? '') ?? 0);
 }
