@@ -6,6 +6,7 @@ import 'package:salao_core/salao_core.dart';
 import 'background.dart';
 import 'session.dart';
 import 'screens/blocked_screen.dart';
+import 'screens/card_gate.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 
@@ -76,7 +77,7 @@ class _GestaoAppState extends State<GestaoApp> {
           SessionState.restoring => const Scaffold(body: Center(child: CircularProgressIndicator())),
           SessionState.offline => Scaffold(body: ErrorRetry(message: 'Sem conexão com o servidor.', onRetry: session.restore)),
           SessionState.signedOut => LoginScreen(session: session),
-          SessionState.signedIn => Shell(session: session),
+          SessionState.signedIn => CardGate(session: session, child: Shell(session: session)),
           SessionState.blocked => BlockedScreen(
               reason: session.blockedReason ?? AccountBlockedException.defaultReason,
               onSignOut: session.signOut,

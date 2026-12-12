@@ -53,7 +53,8 @@ class GooglePlayBilling implements PlayBilling {
                 item.path("productId").asText(""),
                 expiry.isEmpty() ? null : Instant.parse(expiry),
                 "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED".equals(n.path("acknowledgementState").asText()),
-                n.path("latestOrderId").asText(""));
+                n.path("latestOrderId").asText(""),
+                item.path("offerPhase").has("freeTrial"));
     }
 
     @Override

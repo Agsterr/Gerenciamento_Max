@@ -2,17 +2,52 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:salao_core/salao_core.dart';
 
 import '../session.dart';
 
+/// Oferta da assinatura com teste grátis (primeira fase a R$ 0): a Play pede o cartão agora e só cobra no fim do
+/// teste, se a pessoa não cancelar.
+bool hasFreeTrial(ProductDetails p) {
+  if (p is! GooglePlayProductDetails) return false;
+  final i = p.subscriptionIndex;
+  final offers = p.productDetails.subscriptionOfferDetails;
+  if (i == null || offers == null || i >= offers.length) return false;
+  final phases = offers[i].pricingPhases;
+  return phases.length > 1 && phases.first.priceAmountMicros == 0;
+}
+
+/// Preço mensal da oferta (a última fase, depois do teste), não o "grátis" da primeira.
+String monthlyPrice(ProductDetails p) {
+  if (p is GooglePlayProductDetails) {
+    final i = p.subscriptionIndex;
+    final offers = p.productDetails.subscriptionOfferDetails;
+    if (i != null && offers != null && i < offers.length && offers[i].pricingPhases.isNotEmpty) {
+      return offers[i].pricingPhases.last.formattedPrice;
+    }
+  }
+  return p.price;
+}
+
+/// Escolhe a oferta: a com teste grátis, se existir; senão a primeira.
+ProductDetails pickOffer(List<ProductDetails> offers) =>
+    offers.firstWhere(hasFreeTrial, orElse: () => offers.first);
+
 /// Assinatura mensal pela Google Play. O app só entrega o token da compra;
 /// quem confirma com o Google e libera o plano é o servidor.
+///
+/// Com [required] (salão novo na loja) é a porta de entrada: a pessoa só começa os 14 dias grátis depois de colocar
+/// o cartão na Play; a 1ª mensalidade é cobrada no fim se ela não cancelar.
 class SubscribeScreen extends StatefulWidget {
-  const SubscribeScreen({super.key, required this.session, required this.plan});
+  const SubscribeScreen({super.key, required this.session, required this.plan, this.required = false, this.onFinished});
 
   final Session session;
   final PlanInfo plan;
+  final bool required;
+
+  /// Na porta de entrada a tela não é uma rota: quem a usa recarrega o plano e segue para o app.
+  final VoidCallback? onFinished;
 
   @override
   State<SubscribeScreen> createState() => _SubscribeScreenState();
@@ -40,6 +75,8 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
     super.dispose();
   }
 
+  void _finish() => widget.onFinished != null ? widget.onFinished!() : Navigator.pop(context, true);
+
   void _fail(Object e) {
     if (mounted) {
       setState(() {
@@ -54,7 +91,7 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
       if (!await _iap.isAvailable()) throw 'A Google Play não está disponível neste aparelho.';
       final res = await _iap.queryProductDetails({widget.plan.playProductId});
       if (res.productDetails.isEmpty) throw 'A assinatura ainda não está disponível na loja. Tente mais tarde.';
-      if (mounted) setState(() => _product = res.productDetails.first);
+      if (mounted) setState(() => _product = pickOffer(res.productDetails));
       // a conta Google do celular pode já ter a assinatura (outro aparelho, reinstalação ou outro salão):
       // a Play devolve como "restored" e o servidor decide o que fazer
       unawaited(_iap.restorePurchases().catchError((_) {}));
@@ -148,9 +185,21 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final price = _product?.price;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Assinar o Salão Max')),
+    final price = _product == null ? null : monthlyPrice(_product!);
+    final trial = _product != null && hasFreeTrial(_product!);
+    // porta de entrada sem a oferta de teste na loja: não prende a pessoa, deixa seguir sem cartão
+    final noOffer = widget.required && !_loading && !trial;
+    return PopScope(
+      canPop: !widget.required || _done,
+      child: Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.required,
+        title: Text(widget.required ? 'Comece seu teste grátis' : 'Assinar o Salão Max'),
+        actions: [
+          if (widget.required && !_done)
+            TextButton(onPressed: () => widget.session.signOut(), child: const Text('Sair')),
+        ],
+      ),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(20), children: [
           if (!_done && widget.plan.subscribed) ...[
@@ -172,13 +221,28 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
             const SizedBox(height: 12),
             Text('Assinatura ativa!', textAlign: TextAlign.center, style: text.headlineSmall),
             const SizedBox(height: 8),
-            const Text('Obrigado! Seu plano está liberado, sem limites do teste grátis.', textAlign: TextAlign.center),
+            Text(
+              widget.required
+                  ? 'Seu teste grátis começou. Cancele quando quiser, direto na Google Play.'
+                  : 'Obrigado! Seu plano está liberado, sem limites do teste grátis.',
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 20),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Voltar')),
+            FilledButton(onPressed: _finish, child: Text(widget.required ? 'Começar a usar' : 'Voltar')),
           ] else ...[
-            Text('Plano completo', style: text.headlineSmall),
+            Text(trial ? '14 dias grátis' : 'Plano completo', style: text.headlineSmall),
             const SizedBox(height: 4),
-            Text(price == null ? 'Mensal' : '$price por mês', style: text.titleLarge?.copyWith(color: Brand.rose)),
+            Text(
+              price == null ? 'Mensal' : (trial ? 'Depois $price por mês' : '$price por mês'),
+              style: text.titleLarge?.copyWith(color: Brand.rose),
+            ),
+            if (trial) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Você coloca o cartão agora na Google Play, mas nada é cobrado nos 14 dias. '
+                'Se não cancelar até o fim do teste, a 1ª mensalidade é cobrada.',
+              ),
+            ],
             const SizedBox(height: 16),
             const _Benefit('Profissionais, serviços e clientes sem limite'),
             const _Benefit('Agendamento online pelo seu link e pelo app do cliente'),
@@ -190,20 +254,30 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
               const Center(child: CircularProgressIndicator())
             else
               GradientButton(
-                label: _busy ? 'Aguarde...' : 'Assinar',
+                label: _busy ? 'Aguarde...' : (trial ? 'Começar 14 dias grátis' : 'Assinar'),
                 icon: Icons.workspace_premium_outlined,
                 onPressed: _busy || _product == null ? null : _buy,
               ),
+            if (noOffer) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _finish,
+                child: const Text('Teste grátis indisponível agora: continuar'),
+              ),
+            ],
             const SizedBox(height: 12),
             Text(
-              'A cobrança é feita pela sua conta Google e renova todo mês até você cancelar em '
-              'Play Store › Pagamentos e assinaturas › Assinaturas.',
+              trial
+                  ? 'Cancele quando quiser em Play Store › Pagamentos e assinaturas › Assinaturas. '
+                      'Cancelando antes do fim do teste, você não paga nada. Depois, a cobrança é mensal pela sua conta Google.'
+                  : 'A cobrança é feita pela sua conta Google e renova todo mês até você cancelar em '
+                      'Play Store › Pagamentos e assinaturas › Assinaturas.',
               style: text.bodySmall?.copyWith(color: Brand.muted),
             ),
           ],
         ]),
       ),
-    );
+    ));
   }
 }
 

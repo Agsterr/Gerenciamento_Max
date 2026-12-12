@@ -879,6 +879,7 @@ class PlanInfo {
     this.webBillingAvailable = false,
     this.webPriceCents = 0,
     this.trialEndsAt,
+    this.cardRequired = false,
   });
 
   factory PlanInfo.fromJson(Map<String, dynamic> j) {
@@ -900,12 +901,16 @@ class PlanInfo {
       webBillingAvailable: j['webBillingAvailable'] as bool? ?? false,
       webPriceCents: j['webPriceCents'] as int? ?? 0,
       trialEndsAt: j['trialEndsAt'] as String?,
+      cardRequired: j['cardRequired'] as bool? ?? false,
     );
   }
 
   /// Assinatura pelo site (Asaas) disponível: usada só na versão instalada fora da loja.
   final bool webBillingAvailable;
   final int webPriceCents;
+
+  /// Salão novo na loja: só começa o teste depois de assinar (com cartão) na Google Play.
+  final bool cardRequired;
 
   /// Fim do teste grátis (ISO), para dizer quando vence a primeira cobrança.
   final String? trialEndsAt;

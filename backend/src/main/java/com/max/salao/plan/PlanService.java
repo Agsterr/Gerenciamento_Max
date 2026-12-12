@@ -37,7 +37,22 @@ public class PlanService {
                            Usage professionals, Usage services, Usage customers,
                            String contactWhatsapp, String contactEmail, Usage photos,
                            boolean billingAvailable, String playProductId, boolean managedByPlay,
-                           boolean webBillingAvailable, boolean managedByWeb, int webPriceCents) {
+                           boolean webBillingAvailable, boolean managedByWeb, int webPriceCents,
+                           boolean cardRequired) {
+    }
+
+    /**
+     * Salões criados a partir desta data só começam o teste de 14 dias na versão da loja depois de assinar na
+     * Google Play (a oferta com teste grátis pede o cartão e cobra a 1ª mensalidade no fim, se não cancelar).
+     * Quem já estava em teste antes continua sem cartão.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.billing.card-required-from:2026-12-13}")
+    private LocalDate cardRequiredFrom = LocalDate.of(2026, 12, 13);
+
+    /** Teste grátis sem assinatura, de salão novo, com a compra pela loja liberada: o app pede o cartão. */
+    boolean cardRequired(Salon s, PlanStatus status, boolean billingAvailable) {
+        return billingAvailable && status == PlanStatus.TRIAL && s.getPlayPurchaseToken() == null
+                && s.getCreatedAt() != null && !s.getCreatedAt().toLocalDate().isBefore(cardRequiredFrom);
     }
 
     private final SalonService salons;
@@ -99,7 +114,8 @@ public class PlanService {
                 cfg.billingEnabled() || s.isBillingPreview(), cfg.playProductId(), s.getPlayPurchaseToken() != null,
                 // assinar pelo site: só no site (a versão da loja usa a Play) e com o Asaas configurado
                 asaas.configured() && !AppChannel.isStoreApp() && s.getPlayPurchaseToken() == null,
-                s.getAsaasSubscriptionId() != null, asaas.priceCents());
+                s.getAsaasSubscriptionId() != null, asaas.priceCents(),
+                cardRequired(s, status, cfg.billingEnabled() || s.isBillingPreview()));
     }
 
     private static int photoLimit(PlanStatus status, PlatformSettings.Values cfg) {

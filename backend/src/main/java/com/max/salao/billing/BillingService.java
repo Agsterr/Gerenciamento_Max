@@ -160,9 +160,9 @@ public class BillingService {
     /** O plano vale até o fim do período pago; se a Google não renovar, o salão volta a só consulta sozinho. */
     private void apply(Salon salon, String token, PlaySubscription sub) {
         LocalDate until = sub.expiry().atZone(clock.getZone()).toLocalDate().plusDays(GRACE_DAYS);
-        // cada renovação paga (pedido novo) entra no registro de pagamentos e gera a comissão de quem indicou
+        // cada renovação paga (pedido novo, fora do teste grátis da Play) entra no registro de pagamentos e gera a comissão de quem indicou
         boolean advanced = salon.getPaidUntil() == null || until.isAfter(salon.getPaidUntil());
-        if (advanced && sub.entitled(Instant.now()) && sub.orderId() != null && !sub.orderId().isBlank()) {
+        if (advanced && !sub.trial() && sub.entitled(Instant.now()) && sub.orderId() != null && !sub.orderId().isBlank()) {
             referrals.recordPayment(salon, "PLAY", sub.orderId(), sub.orderId(), referralProps.playPriceCents(),
                     until.minusDays(GRACE_DAYS), LocalDateTime.now(clock));
         }

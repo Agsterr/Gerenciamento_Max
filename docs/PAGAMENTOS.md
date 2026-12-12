@@ -105,3 +105,10 @@ Em cada pedido de cliente (vitrine do salão), o representante escolhe como entr
   do salão, do mais antigo para o mais novo. Só é possível abater se a dívida for pelo menos o valor da comissão.
 - **No salão:** a cabeleireira entrega à cliente, cobra o valor cheio, fica com a comissão e deve ao representante só a
   parte dele. Essa parte entra no saldo devedor do salão.
+
+## Versão da loja: teste grátis com cartão (Google Play)
+- Salão novo (criado a partir de `app.billing.card-required-from`, padrão 2026-12-13) só entra no app da loja depois de assinar
+  na Play. A oferta da assinatura no Play Console precisa ter uma fase **teste grátis de 14 dias**; o app escolhe sozinho a
+  oferta com teste. Sem essa oferta, o app deixa continuar sem cartão.
+- A Play pede o cartão na hora e só cobra a 1ª mensalidade no fim dos 14 dias, se a pessoa não cancelar.
+- Durante o teste o servidor libera o plano até o fim dele e **não** registra pagamento/comissão (`PlaySubscription.trial`).
